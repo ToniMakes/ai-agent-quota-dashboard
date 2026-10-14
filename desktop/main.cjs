@@ -233,6 +233,7 @@ async function startDesktopApp() {
   trayStatusTimer = setInterval(() => {
     void updateTrayStatus();
   }, trayStatusIntervalMs);
+  checkQuotaResetReminders();
 
   if (showDashboardWhenReady || shouldOpenDashboardFromLaunch(process.argv)) {
     showDashboardWhenReady = false;
@@ -358,6 +359,30 @@ function backendEnv() {
 }
 
 function registerIpc() {
+  ipcMain.handle("quota-reset-reminders:get", () => readQuotaResetReminders());
+  ipcMain.handle("quota-reset-reminders:set", (_event, reminder, enabled) => {
+    const resetAt = reminder?.resetAt;
+    const agent = reminder?.agent;
+    const windowType = reminder?.windowType;
+    const resetMs = Date.parse(resetAt);
+    if (
+      typeof agent !== "string" || !agent || agent.length > 100 ||
+      typeof windowType !== "string" || !windowType || windowType.length > 100 ||
+      typeof resetAt !== "string" || !Number.isFinite(resetMs) ||
+      (enabled && resetMs <= Date.now())
+    ) {
+      return { ok: false, reason: "invalid-reminder" };
+    }
+    const reminders = readQuotaResetReminders().filter(
+      (item) => !(item.agent === agent && item.windowType === windowType)
+    );
+    if (enabled) reminders.push({
+      agent, windowType, resetAt,
+      language: reminder.language === "zh" ? "zh" : "en"
+    });
+    writeDesktopState({ ...readDesktopState(), quotaResetReminders: reminders });
+    return { ok: true, reminders };
+  });
   ipcMain.handle("open-dashboard", (_event, view, target) => {
     openDashboardWindow(view, target);
     panelWindow?.hide();
@@ -435,6 +460,36 @@ async function updateTrayStatus() {
   }
 
   applyTrayStatus();
+  checkQuotaResetReminders();
+}
+
+function readQuotaResetReminders() {
+  const reminders = readDesktopState().quotaResetReminders;
+  return Array.isArray(reminders) ? reminders.filter((item) =>
+    item && typeof item.agent === "string" &&
+    typeof item.windowType === "string" &&
+    typeof item.resetAt === "string" && Number.isFinite(Date.parse(item.resetAt))
+  ) : [];
+}
+
+function checkQuotaResetReminders() {
+  const reminders = readQuotaResetReminders();
+  const due = reminders.filter((item) => Date.parse(item.resetAt) <= Date.now());
+  if (!due.length) return;
+  // Remove before displaying so a restart or later poll cannot notify twice.
+  writeDesktopState({
+    ...readDesktopState(),
+    quotaResetReminders: reminders.filter((item) => Date.parse(item.resetAt) > Date.now())
+  });
+  if (!Notification.isSupported()) return;
+  for (const item of due) {
+    new Notification({
+      title: item.language === "zh" ? "AIQD · 额度重置提醒" : "AIQD · Quota reset reminder",
+      body: item.language === "zh"
+        ? `${item.agent} ${item.windowType} 已到来源报告的重置时间。刷新 AIQD 查看新额度。`
+        : `${item.agent} ${item.windowType} quota reached its reported reset time. Refresh AIQD to check the new balance.`
+    }).show();
+  }
 }
 
 async function refreshTrayNow() {

@@ -6,6 +6,7 @@ This project follows semantic versioning loosely while it is pre-1.0: minor vers
 
 ## [Unreleased]
 
+- Added optional one-time desktop notifications for exhausted quota windows with a future, source-reported reset time. Reminders are saved in desktop state and delivered by the tray app when the reported time arrives.
 - Fixed Claude Desktop quota snapshots incorrectly inventing 5-hour and weekly reset times from the observation timestamp. Claude Desktop now shows no reset time unless a supported source reports one.
 
 ## [0.1.0] - 2026-09-16

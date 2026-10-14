@@ -71,6 +71,7 @@ const state = {
   refreshRuns: [],
   refreshStatus: undefined,
   resetEvents: [],
+  quotaResetReminders: [],
   setupDetailTarget: undefined,
   setupStatus: undefined,
   trialReadiness: undefined,
@@ -262,6 +263,24 @@ document.addEventListener("change", (event) => {
   if (form instanceof HTMLFormElement) {
     saveCodexSnapshotDraft(form);
   }
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target instanceof Element
+    ? event.target.closest("[data-quota-reset-reminder]") : null;
+  if (!button) return;
+  const agent = button.dataset.agent;
+  const windowType = button.dataset.windowType;
+  const resetAt = button.dataset.resetAt;
+  const enabled = button.dataset.enabled !== "true";
+  void window.aiqdDesktop?.setQuotaResetReminder(
+    { agent, windowType, resetAt, language: currentLanguage }, enabled
+  ).then((result) => {
+    if (result?.ok) {
+      state.quotaResetReminders = result.reminders;
+      renderResets();
+    }
+  });
 });
 
 for (const tab of elements.tabs) {
@@ -609,6 +628,7 @@ async function load() {
   const trialReadinessPayload = await trialReadinessResponse.json();
 
   state.agents = agentsPayload.agents ?? [];
+  state.quotaResetReminders = await window.aiqdDesktop?.getQuotaResetReminders?.() ?? [];
   state.codexResetCreditReminderPreferences =
     loadCodexResetCreditReminderPreferences();
   state.codexSnapshotStatus = codexSnapshotPayload.status;
@@ -2005,6 +2025,7 @@ function renderResets() {
     .flatMap((agent) =>
       (agent.snapshots ?? []).map((snapshot) => ({
         agent: agent.displayName,
+        agentId: agent.agent,
         snapshot
       }))
     )
@@ -2023,13 +2044,30 @@ function renderResets() {
 
   elements.resetList.innerHTML = snapshots
     .map(
-      ({ agent, snapshot }) => `
+      ({ agent, agentId, snapshot }) => {
+        const active = state.quotaResetReminders.some((item) =>
+          item.agent === agentId && item.windowType === snapshot.windowType &&
+          item.resetAt === snapshot.resetAt
+        );
+        const exhausted = !isStaleSnapshot(snapshot) &&
+          (snapshot.remainingPercent === 0 || snapshot.remaining === 0);
+        const canRemind = window.aiqdDesktop?.setQuotaResetReminder &&
+          (exhausted || active) && Date.parse(snapshot.resetAt) > Date.now();
+        return `
         <div class="reset-row">
           <strong>${escapeHtml(agent)}</strong>
           <span>${escapeHtml(windowLabel(snapshot.windowType))}</span>
           <span class="value">${renderResetValue(snapshot.resetAt)}</span>
+          ${canRemind ? `<button class="button quota-reset-reminder" type="button"
+            data-quota-reset-reminder data-agent="${escapeHtml(agentId)}"
+            data-window-type="${escapeHtml(snapshot.windowType)}"
+            data-reset-at="${escapeHtml(snapshot.resetAt)}" data-enabled="${active}"
+            aria-pressed="${active}">${escapeHtml(active
+              ? tx("Reminder on", "已开启提醒")
+              : tx("Remind me", "到时提醒我"))}</button>` : ""}
         </div>
-      `
+      `;
+      }
     )
     .join("");
 }

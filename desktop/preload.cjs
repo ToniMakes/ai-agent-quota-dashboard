@@ -15,5 +15,8 @@ contextBridge.exposeInMainWorld("aiqdDesktop", {
     ipcRenderer.invoke("launch-at-startup:set", Boolean(enabled)),
   showNotification: (title, body) =>
     ipcRenderer.invoke("show-notification", String(title), String(body)),
+  getQuotaResetReminders: () => ipcRenderer.invoke("quota-reset-reminders:get"),
+  setQuotaResetReminder: (reminder, enabled) =>
+    ipcRenderer.invoke("quota-reset-reminders:set", reminder, Boolean(enabled)),
   toggleWidget: () => ipcRenderer.invoke("toggle-widget")
 });

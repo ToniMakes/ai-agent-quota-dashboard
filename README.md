@@ -13,6 +13,7 @@ Project website: [aiqd.tonimakes.com](https://aiqd.tonimakes.com) · [Feedback](
 
 - Remaining quota and supported usage windows for Codex and Claude
 - Reset times when a supported source reports them
+- Optional desktop notification when an exhausted quota reaches its reported reset time
 - When the source last recorded data, and whether that reading needs a refresh
 - Source connection guidance, refresh history, and observed reset changes
 - A tray mini panel and optional always-on-top desktop widget
@@ -41,6 +42,8 @@ See [screenshot notes](docs/assets/screenshots/README.md) for image safety detai
 4. Follow the current step in **Settings**, then refresh AIQD to check for local usage data.
 
 Claude Desktop users can open the desktop app once and refresh AIQD. Claude Code CLI users may need to connect the local statusline receiver, then open Claude Code and let it send a new usage reading. The app will explain the next step for the selected source.
+
+When a quota is exhausted and its source reports a future reset time, the desktop dashboard lets you turn on a one-time system notification for that time. The notification confirms that the reported time has arrived; refresh AIQD to check the new balance. This feature is included in the current desktop build and may not be present in older installers.
 
 The optional **Start AIQD when I sign in** installer setting is off by default. See [Distribution and Startup](docs/distribution.md) for details.
 

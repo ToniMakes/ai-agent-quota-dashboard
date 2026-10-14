@@ -1244,6 +1244,20 @@ h2 {
   grid-template-columns: minmax(130px, 1fr) minmax(130px, 2fr) auto;
 }
 
+.reset-row:has(.quota-reset-reminder) {
+  grid-template-columns: minmax(130px, 1fr) minmax(130px, 2fr) auto auto;
+}
+
+.quota-reset-reminder {
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .reset-row:has(.quota-reset-reminder) {
+    grid-template-columns: 1fr;
+  }
+}
+
 .doctor-row,
 .event-row,
 .refresh-run-row,
