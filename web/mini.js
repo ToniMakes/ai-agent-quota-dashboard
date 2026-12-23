@@ -1,4 +1,5 @@
 import {
+  applyMeterValues,
   codexResetCreditReminderState,
   codexResetCreditReminderStorageKey,
   buildDisplayAgents as sharedBuildDisplayAgents,
@@ -16,13 +17,14 @@ import {
   mergeSnapshotResetTiming,
   normalizeCodexResetCreditReminderPreferences,
   preferredClaudeDashboardSource as sharedPreferredClaudeDashboardSource,
-  primaryMeterClass,
+  selectPrimarySnapshot,
   readinessDisplayName as sharedReadinessDisplayName,
   resolveInitialLanguage,
   shouldShowAgentFamily as sharedShouldShowAgentFamily,
   shouldShowClaudeCliWorkflow as sharedShouldShowClaudeCliWorkflow,
   shouldShowClaudeDesktopWorkflow as sharedShouldShowClaudeDesktopWorkflow,
-  snapshotMeterClass as windowMeterClass,
+  isLowQuotaSnapshot,
+  snapshotStatus,
   snapshotMeterValue as meterValue,
   staleReasonLabel as sharedStaleReasonLabel
 } from "./shared.js";
@@ -252,6 +254,7 @@ function render() {
     )}</p>`;
   } else {
     elements.grid.innerHTML = agents.map(renderAgent).join("");
+    applyMeterValues(elements.grid);
   }
 
   animateMiniMeterChanges(previousMeterValues);
@@ -329,11 +332,10 @@ function buildDisplayAgents(agents) {
 }
 
 function renderAgent(agent) {
-  const primary = miniPrimarySnapshot(agent);
-  const status = agent.status ?? "unknown";
-  const stalePrimary = isStaleSnapshot(primary);
+  const primary = selectPrimarySnapshot(agent);
+  const status = snapshotStatus(primary);
   const guidance = primary ? undefined : emptyStateGuidance(agent);
-  const detail = primary ? agentDetail(agent) : guidance.detail;
+  const detail = primary ? agentDetail(primary) : guidance.detail;
   const label = primary ? primaryLabel(primary) : guidance.label;
 
   return `
@@ -343,16 +345,21 @@ function renderAgent(agent) {
       title="${escapeHtml(detail)}"
     >
       <div class="mini-agent-top">
-        <span class="status-dot ${escapeHtml(status)}" aria-hidden="true"></span>
+        <span
+          class="status-dot ${escapeHtml(status)}"
+          role="img"
+          aria-label="${escapeHtml(statusLabel(status))}"
+          title="${escapeHtml(statusLabel(status))}"
+        ></span>
         <strong>${escapeHtml(agent.shortName ?? agent.displayName)}</strong>
         <span class="mini-remaining">${formatRemaining(primary)}</span>
       </div>
       <div class="mini-primary-label">${escapeHtml(label)}</div>
       <div class="mini-meter" aria-hidden="true">
         <div
-          class="mini-meter-fill ${escapeHtml(primaryMeterClass(primary, status))}"
+          class="mini-meter-fill ${escapeHtml(status)}"
           data-quota-meter="primary"
-          style="--value: ${meterValue(primary)}%"
+          data-meter-value="${meterValue(primary)}"
         ></div>
       </div>
       <div class="mini-window-list">${renderWindowRows(agent, primary)}</div>
@@ -668,15 +675,6 @@ function renderWindowRows(agent, primary) {
   return rows + more;
 }
 
-function miniPrimarySnapshot(agent) {
-  const snapshots = agent.snapshots ?? [];
-  return (
-    snapshots.find((snapshot) => snapshot.windowType === "session_5h") ??
-    snapshots.find((snapshot) => snapshot.windowType === "weekly") ??
-    agent.primarySnapshot
-  );
-}
-
 function renderMiniResetCreditSummary(agent) {
   if (agent.provider !== "openai" || agent.agent !== "codex") {
     return "";
@@ -729,16 +727,21 @@ function miniResetCreditTitle(reminder) {
 function renderWindowRow(snapshot) {
   const timing = snapshotTimingDetail(snapshot);
   const timingTitle = snapshotTimingTitle(snapshot);
-  const used = formatUsedText(snapshot);
+  const status = snapshotStatus(snapshot);
+  const used = status === "stale" ? "" : formatUsedText(snapshot);
+  const windowText = windowLabel(snapshot.windowType);
+  const heading = isLowQuotaSnapshot(snapshot)
+    ? `${windowText} · ${statusLabel(status)}`
+    : windowText;
   const detailParts = [
     used ? tx("{amount} used", "已用 {amount}", { amount: used }) : "",
-    timing
+    status === "stale" ? compactObservedText(snapshot) : timing
   ].filter(Boolean);
 
   return `
-    <div class="mini-window-row ${escapeHtml(windowMeterClass(snapshot))}" title="${escapeHtml(timingTitle)}">
+    <div class="mini-window-row ${escapeHtml(status)}" title="${escapeHtml(timingTitle)}">
       <div class="mini-window-heading">
-        <span>${escapeHtml(windowLabel(snapshot.windowType))}</span>
+        <span>${escapeHtml(heading)}</span>
         <strong>${escapeHtml(formatRemainingText(snapshot))}</strong>
       </div>
       ${renderWindowMeter(snapshot)}
@@ -757,9 +760,9 @@ function renderWindowMeter(snapshot) {
   return `
     <div class="mini-window-meter" aria-hidden="true">
       <div
-        class="mini-window-meter-fill ${escapeHtml(windowMeterClass(snapshot))}"
+        class="mini-window-meter-fill ${escapeHtml(snapshotStatus(snapshot))}"
         data-quota-meter="${escapeHtml(snapshot.windowType)}"
-        style="--value: ${meterValue(snapshot)}%"
+        data-meter-value="${meterValue(snapshot)}"
       ></div>
     </div>
   `;
@@ -782,6 +785,7 @@ function prioritizeSnapshots(snapshots, primary) {
       .filter((snapshot) => !isSameSnapshot(snapshot, primary))
       .sort(
         (left, right) =>
+          Number(isLowQuotaSnapshot(right)) - Number(isLowQuotaSnapshot(left)) ||
           (windowOrder.get(left.windowType) ?? 3) -
           (windowOrder.get(right.windowType) ?? 3)
       )
@@ -1059,7 +1063,7 @@ function formatRemaining(snapshot) {
   }
 
   if (isStaleSnapshot(snapshot)) {
-    return tx("Refresh data", "刷新数据");
+    return "--";
   }
 
   if (typeof snapshot.remainingPercent === "number") {
@@ -1073,32 +1077,60 @@ function formatRemaining(snapshot) {
   return "--";
 }
 
-function agentDetail(agent) {
-  const snapshots = prioritizeSnapshots(agent.snapshots ?? [], agent.primarySnapshot);
-  const observedAt = latestObservedAt(snapshots) ?? agent.primarySnapshot?.observedAt;
-  const parts = [
-    tx("updated {time}", "更新于 {time}", {
-      time: formatRelative(observedAt)
-    })
-  ].filter(Boolean);
+function agentDetail(primary) {
+  return isStaleSnapshot(primary)
+    ? staleReasonLabel(primary)
+    : lastObservedText(primary);
+}
 
-  if (agent.primarySnapshot?.freshness?.status === "stale") {
-    parts.push(staleReasonLabel(agent.primarySnapshot));
+function lastObservedText(snapshot) {
+  return tx("Last observed {time}", "上次记录于 {time}", {
+    time: formatRelative(snapshot.observedAt)
+  });
+}
+
+// Short enough for the 340px surfaces; the full time is in the detail line.
+function compactAge(value) {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60_000));
+
+  if (minutes < 60) {
+    return tx("{count}m ago", "{count} 分钟前", { count: minutes });
   }
 
-  return parts.join(" / ");
+  if (minutes < 1_440) {
+    return tx("{count}h ago", "{count} 小时前", { count: Math.round(minutes / 60) });
+  }
+
+  return tx("{count}d ago", "{count} 天前", { count: Math.round(minutes / 1_440) });
+}
+
+function compactObservedText(snapshot) {
+  return tx("seen {time}", "{time}记录", { time: compactAge(snapshot.observedAt) });
+}
+
+function statusLabel(status) {
+  const labels = {
+    critical: tx("critical", "严重"),
+    healthy: tx("healthy", "正常"),
+    stale: tx("Needs refresh", "需要更新"),
+    unknown: tx("unknown", "未知"),
+    warning: tx("warning", "警告")
+  };
+
+  return labels[status] ?? labels.unknown;
 }
 
 function primaryLabel(snapshot) {
   const windowText = windowLabel(snapshot.windowType);
-  const quotaText = isStaleSnapshot(snapshot)
-    ? tx("{window} needs refresh", "{window} 需刷新", {
-        window: windowText
-      })
+  const isStale = isStaleSnapshot(snapshot);
+  const quotaText = isStale
+    ? windowText
     : tx("{window} left", "{window} 剩余", {
         window: windowText
       });
-  const timingText = snapshotTimingDetail(snapshot);
+  const timingText = isStale
+    ? compactObservedText(snapshot)
+    : snapshotTimingDetail(snapshot);
 
   if (!timingText) {
     return quotaText;
@@ -1150,25 +1182,13 @@ function snapshotTimingTitle(snapshot) {
   return tx("Reset time not reported", "此来源未提供重置时间");
 }
 
-function latestObservedAt(snapshots) {
-  const timestamps = snapshots
-    .map((snapshot) => Date.parse(snapshot.observedAt))
-    .filter((timestamp) => !Number.isNaN(timestamp));
-
-  if (timestamps.length === 0) {
-    return undefined;
-  }
-
-  return new Date(Math.max(...timestamps)).toISOString();
-}
-
 function formatRemainingText(snapshot) {
   if (!snapshot) {
     return "--";
   }
 
   if (isStaleSnapshot(snapshot)) {
-    return tx("needs a refresh", "数据较旧，需要更新");
+    return "--";
   }
 
   if (typeof snapshot.remainingPercent === "number") {

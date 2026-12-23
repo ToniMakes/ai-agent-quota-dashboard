@@ -435,6 +435,8 @@ function trimLogTail(value, maxLength = 1600) {
   return `...${value.slice(value.length - maxLength)}`;
 }
 
+const trayWindowLabels = { session_5h: "5-hour", weekly: "weekly" };
+
 function summarizeAgent(agent, options = {}) {
   const snapshot = agent.primarySnapshot;
   const name = agent.shortName ?? agent.displayName ?? agent.agent;
@@ -459,6 +461,23 @@ function summarizeAgent(agent, options = {}) {
     return `${name}: --`;
   }
 
+  const lowWindows = (agent.snapshots ?? [])
+    .filter(
+      (item) =>
+        item.windowType !== snapshot.windowType &&
+        (item.status === "warning" || item.status === "critical") &&
+        typeof item.remainingPercent === "number"
+    )
+    .map(
+      (item) =>
+        `, ${trayWindowLabels[item.windowType] ?? item.windowType} ${Math.round(item.remainingPercent)}%`
+    )
+    .join("");
+
+  if (snapshot.status === "stale") {
+    return `${name}: unknown${lowWindows}`;
+  }
+
   const remaining =
     typeof snapshot.remainingPercent === "number"
       ? `${Math.round(snapshot.remainingPercent)}%`
@@ -469,7 +488,7 @@ function summarizeAgent(agent, options = {}) {
     ? ` ${formatResetDistance(snapshot.resetAt, options)}`
     : "";
 
-  return `${name}: ${remaining}${reset}`;
+  return `${name}: ${remaining}${reset}${lowWindows}`;
 }
 
 function formatResetDistance(value, options = {}) {

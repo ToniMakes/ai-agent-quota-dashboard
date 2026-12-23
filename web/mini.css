@@ -268,10 +268,6 @@ button {
   background: var(--warning);
 }
 
-.mini-meter-fill.session {
-  background: var(--warning);
-}
-
 .status-dot.critical,
 .mini-meter-fill.critical {
   background: var(--critical);
@@ -313,20 +309,26 @@ button {
 }
 
 .mini-meter-fill {
-  width: var(--value);
+  width: var(--value, 0%);
   height: 100%;
   min-width: 2px;
   border-radius: inherit;
   background: var(--unknown);
 }
 
+.mini-meter-fill[data-meter-value="0"] {
+  min-width: 0;
+}
+
 .mini-window-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
 .mini-window-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   color: var(--muted);
   font-size: 0.68rem;
@@ -374,15 +376,23 @@ button {
 }
 
 .mini-window-meter-fill {
-  width: var(--value);
+  width: var(--value, 0%);
   height: 100%;
   min-width: 2px;
   border-radius: inherit;
   background: var(--accent);
 }
 
-.mini-window-meter-fill.session {
+.mini-window-meter-fill[data-meter-value="0"] {
+  min-width: 0;
+}
+
+.mini-window-meter-fill.warning {
   background: var(--warning);
+}
+
+.mini-window-meter-fill.critical {
+  background: var(--critical);
 }
 
 .mini-window-meter-fill.stale {

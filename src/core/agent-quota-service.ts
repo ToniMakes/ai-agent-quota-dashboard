@@ -3,7 +3,7 @@ import type { SqliteStore } from "../storage/sqlite-store.js";
 import {
   choosePrimarySnapshot,
   describeEmptyQuotaState,
-  mostSevereStatus,
+  resolvePrimaryStatus,
   resolveDoctorStatus,
   withSnapshotFreshness
 } from "./quota-state.js";
@@ -117,7 +117,7 @@ export class AgentQuotaService {
         agent: manifest.agent,
         displayName: manifest.displayName,
         shortName: manifest.shortName,
-        status: mostSevereStatus(agentSnapshots, now),
+        status: resolvePrimaryStatus(agentSnapshots, now),
         snapshots: agentSnapshots,
         doctorStatus: resolveDoctorStatus(agentChecks)
       };

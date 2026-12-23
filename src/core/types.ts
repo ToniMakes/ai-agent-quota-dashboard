@@ -97,6 +97,7 @@ export type CodexResetCredit = {
 
 export type QuotaSnapshotView = QuotaSnapshot & {
   freshness: SnapshotFreshness;
+  status: QuotaStatus;
 };
 
 export type UsageEvent = {

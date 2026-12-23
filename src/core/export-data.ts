@@ -2,6 +2,7 @@ import type {
   AgentSummary,
   QuotaSnapshot,
   QuotaSnapshotView,
+  QuotaStatus,
   ResetEvent,
   SnapshotFreshness
 } from "./types.js";
@@ -15,6 +16,7 @@ export type PublicResetEvent = Omit<ResetEvent, "id">;
 
 export type PublicAgentQuotaSnapshot = PublicQuotaSnapshot & {
   freshness: SnapshotFreshness;
+  status: QuotaStatus;
 };
 
 export type PublicAgentSummary = Omit<
@@ -153,7 +155,8 @@ export function sanitizeAgentQuotaSnapshot(
 ): PublicAgentQuotaSnapshot {
   return {
     ...sanitizeQuotaSnapshot(snapshot),
-    freshness: snapshot.freshness
+    freshness: snapshot.freshness,
+    status: snapshot.status
   };
 }
 

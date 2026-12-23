@@ -91,7 +91,8 @@ export function withSnapshotFreshness(
 ): QuotaSnapshotView {
   return {
     ...snapshot,
-    freshness: describeSnapshotFreshness(snapshot, now)
+    freshness: describeSnapshotFreshness(snapshot, now),
+    status: resolveQuotaStatus(snapshot, now)
   };
 }
 
@@ -144,11 +145,26 @@ function isSnapshotTooOld(snapshot: QuotaSnapshot, now: Date): boolean {
   );
 }
 
+const primaryWindowOrder: QuotaWindowType[] = ["session_5h", "weekly"];
+
+function primaryWindowRank(snapshot: QuotaSnapshot): number {
+  const index = primaryWindowOrder.indexOf(snapshot.windowType);
+  return index === -1 ? primaryWindowOrder.length : index;
+}
+
+// The headline number and its status always describe this one window: 5-hour,
+// then weekly. Any other window falls back to the most constrained one.
 export function choosePrimarySnapshot<TSnapshot extends QuotaSnapshot>(
   snapshots: TSnapshot[],
   now = new Date()
 ): TSnapshot | undefined {
   return [...snapshots].sort((left, right) => {
+    const windowDelta = primaryWindowRank(left) - primaryWindowRank(right);
+
+    if (windowDelta !== 0) {
+      return windowDelta;
+    }
+
     const leftStatus = resolveQuotaStatus(left, now);
     const rightStatus = resolveQuotaStatus(right, now);
     const severityDelta = statusSeverity[rightStatus] - statusSeverity[leftStatus];
@@ -179,7 +195,7 @@ export function resolveDoctorStatus(checks: DoctorCheck[]): DoctorStatus {
   }, "pass");
 }
 
-export function mostSevereStatus(
+export function resolvePrimaryStatus(
   snapshots: QuotaSnapshot[],
   now = new Date()
 ): QuotaStatus {

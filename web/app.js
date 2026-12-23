@@ -1,4 +1,5 @@
 import {
+  applyMeterValues,
   buildDisplayAgents as sharedBuildDisplayAgents,
   agentSubscriptionTier,
   claudeCodeAgentId,
@@ -25,12 +26,13 @@ import {
   normalizeClaudeSources,
   normalizeOnboardingPreferences,
   preferredClaudeDashboardSource as sharedPreferredClaudeDashboardSource,
-  primaryMeterClass,
+  selectPrimarySnapshot,
   resolveInitialLanguage,
   shouldShowAgentFamily as sharedShouldShowAgentFamily,
   shouldShowClaudeCliWorkflow as sharedShouldShowClaudeCliWorkflow,
   shouldShowClaudeDesktopWorkflow as sharedShouldShowClaudeDesktopWorkflow,
-  snapshotMeterClass,
+  isLowQuotaSnapshot,
+  snapshotStatus,
   snapshotMeterValue,
   staleReasonLabel as sharedStaleReasonLabel
 } from "./shared.js";
@@ -1492,10 +1494,15 @@ function renderAgents() {
       })
     )
     .join("");
+  applyMeterValues(elements.agentGrid);
 
   for (const card of elements.agentGrid.querySelectorAll(".agent-card")) {
     const agentId = card.dataset.agentId;
     let hasChangedQuota = false;
+
+    if (card.dataset.entryDelay) {
+      card.style.setProperty("--entry-delay", `${card.dataset.entryDelay}ms`);
+    }
 
     for (const meter of card.querySelectorAll("[data-quota-meter]")) {
       const key = `${agentId}:${meter.dataset.quotaMeter}`;
@@ -1560,8 +1567,8 @@ function buildDisplayAgents(agents) {
 }
 
 function renderAgentCard(agent, options = {}) {
-  const primary = dashboardPrimarySnapshot(agent);
-  const status = agent.status ?? "unknown";
+  const primary = selectPrimarySnapshot(agent);
+  const status = snapshotStatus(primary);
   const subscriptionTier = agentSubscriptionTier(agent);
   const source = primary
     ? sourceLabel(primary.source)
@@ -1574,7 +1581,7 @@ function renderAgentCard(agent, options = {}) {
     <article
       class="agent-card${options.isFirstRender ? " is-entering" : ""}"
       data-agent-id="${escapeHtml(agent.agent)}"
-      ${options.isFirstRender ? `style="--entry-delay: ${options.entryDelay}ms"` : ""}
+      ${options.isFirstRender ? `data-entry-delay="${options.entryDelay}"` : ""}
     >
       <div class="agent-card-header">
         <div>
@@ -1606,15 +1613,6 @@ function renderAgentCard(agent, options = {}) {
   `;
 }
 
-function dashboardPrimarySnapshot(agent) {
-  const snapshots = agent.snapshots ?? [];
-  return (
-    snapshots.find((snapshot) => snapshot.windowType === "session_5h") ??
-    snapshots.find((snapshot) => snapshot.windowType === "weekly") ??
-    agent.primarySnapshot
-  );
-}
-
 function renderPrimaryQuotaSummary(primary, status) {
   const remaining = formatRemaining(primary);
   const meterValue = snapshotMeterValue(primary);
@@ -1636,9 +1634,9 @@ function renderPrimaryQuotaSummary(primary, status) {
       </div>
       <div class="meter" aria-hidden="true">
         <div
-          class="meter-fill ${escapeHtml(primaryMeterClass(primary, status))}"
+          class="meter-fill ${escapeHtml(status)}"
           data-quota-meter="primary"
-          style="--value: ${meterValue}%"
+          data-meter-value="${meterValue}"
         ></div>
       </div>
       ${primary ? renderPrimaryQuotaMeta(primary) : ""}
@@ -1661,30 +1659,6 @@ function renderStaleQuotaSummary(agent, snapshot) {
     agent.provider === "anthropic" && snapshot.source === "local_quota_snapshot";
   const isCodex = agent.agent === "codex";
   const isMergedClaude = agent.agent === "claude" && agent.provider === "anthropic";
-  const detail = isClaudeCode && isMergedClaude
-    ? tx(
-        "Your quota has not reached zero. AIQD has an old Claude Code reading; open Claude Desktop once to check for a newer one.",
-        "额度并没有用完。AIQD 保存的 Claude Code 数据较旧；打开一次 Claude Desktop，检查是否有新记录。"
-      )
-    : isClaudeCode
-    ? tx(
-        "Your quota has not reached zero. The latest Claude Code reading is out of date.",
-        "额度并没有用完。最近一条 Claude Code 数据已过期。"
-      )
-    : isCodex
-      ? tx(
-          "Your quota has not reached zero. The latest Codex reading is out of date.",
-          "额度并没有用完。最近一条 Codex 数据已过期。"
-        )
-    : isClaudeDesktop
-      ? tx(
-          "Your quota has not reached zero. The latest Claude Desktop reading is out of date.",
-          "额度并没有用完。最近一条 Claude Desktop 数据已过期。"
-        )
-      : tx(
-          "Your quota has not reached zero. This reading is past the reset time reported by its source.",
-          "额度并没有用完。这条数据已超过来源报告的重置时间。"
-        );
   const action = isClaudeCode && isMergedClaude
     ? tx(
         "Open Claude Desktop and use it once, then refresh AIQD. Claude Code is optional.",
@@ -1713,8 +1687,11 @@ function renderStaleQuotaSummary(agent, snapshot) {
   return `
     <div class="stale-quota-state">
       <div class="stale-quota-copy">
-        <strong>${escapeHtml(tx("This data needs a refresh", "这条数据需要更新"))}</strong>
-        <p>${escapeHtml(detail)}</p>
+        <strong>${escapeHtml(
+          tx("Current quota unknown. Last observed {time}.", "当前额度未知，上次记录于 {time}。", {
+            time: formatRelative(snapshot.observedAt)
+          })
+        )}</strong>
       </div>
       <div class="stale-quota-facts" aria-label="${escapeHtml(
         tx("Expired observation details", "过期观测详情")
@@ -1810,6 +1787,12 @@ function resetCreditTitle(credit) {
   }
 
   return credit.title ?? tx("Reset credit", "重置额度");
+}
+
+function lastObservedText(snapshot) {
+  return tx("Last observed {time}", "上次记录于 {time}", {
+    time: formatRelative(snapshot.observedAt)
+  });
 }
 
 function renderObservedLine(snapshot) {
@@ -1929,7 +1912,8 @@ function renderPrimaryQuotaMeta(snapshot) {
 
 function renderQuotaWindowRow(snapshot, options = {}) {
   const remaining = formatRemainingText(snapshot);
-  const isStale = isStaleSnapshot(snapshot);
+  const status = snapshotStatus(snapshot);
+  const isStale = status === "stale";
   const used = formatUsed(snapshot);
   const reset = snapshot.resetAt
     ? tx("Reset {time}", "{time}重置", {
@@ -1940,7 +1924,7 @@ function renderQuotaWindowRow(snapshot, options = {}) {
 
   return `
     <div
-      class="quota-window-row ${escapeHtml(snapshotMeterClass(snapshot))}"
+      class="quota-window-row ${escapeHtml(status)}"
       title="${escapeHtml(
         tx("{window} quota window", "{window}额度窗口", {
           window: windowLabel(snapshot.windowType)
@@ -1949,9 +1933,14 @@ function renderQuotaWindowRow(snapshot, options = {}) {
     >
       <div class="quota-window-heading">
         <span class="quota-window-name">${escapeHtml(windowLabel(snapshot.windowType))}</span>
+        ${
+          isLowQuotaSnapshot(snapshot)
+            ? `<span class="badge ${status}">${escapeHtml(statusLabel(status))}</span>`
+            : ""
+        }
         <strong class="quota-window-remaining">${escapeHtml(
           isStale
-            ? tx("needs refresh", "需要刷新")
+            ? tx("Current quota unknown", "当前额度未知")
             : tx("{amount} remaining", "剩余 {amount}", {
                 amount: remaining
               })
@@ -1960,11 +1949,13 @@ function renderQuotaWindowRow(snapshot, options = {}) {
       ${options.showMeter ? renderSnapshotMeter(snapshot) : ""}
       <div class="quota-window-meta">
         ${
-          used
-            ? `<span>${escapeHtml(
-                tx("{amount} used", "已用 {amount}", { amount: used })
-              )}</span>`
-            : ""
+          isStale
+            ? `<span>${escapeHtml(lastObservedText(snapshot))}</span>`
+            : used
+              ? `<span>${escapeHtml(
+                  tx("{amount} used", "已用 {amount}", { amount: used })
+                )}</span>`
+              : ""
         }
         <span>${escapeHtml(reset)}</span>
         ${
@@ -1995,9 +1986,9 @@ function renderSnapshotMeter(snapshot) {
       aria-hidden="true"
     >
       <div
-        class="quota-window-meter-fill ${escapeHtml(snapshotMeterClass(snapshot))}"
+        class="quota-window-meter-fill ${escapeHtml(snapshotStatus(snapshot))}"
         data-quota-meter="${escapeHtml(snapshot.windowType)}"
-        style="--value: ${snapshotMeterValue(snapshot)}%"
+        data-meter-value="${snapshotMeterValue(snapshot)}"
       ></div>
     </div>
   `;

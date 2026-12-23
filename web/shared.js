@@ -177,12 +177,30 @@ export function mergeClaudeSnapshots(winnerSnapshots, sources) {
   return Array.from(byWindow.values());
 }
 
-export function primaryMeterClass(snapshot, status) {
-  if (snapshot?.windowType === "session_5h" && status === "healthy") {
-    return "session";
+// Must match the backend's primary-window order (core/quota-state.ts). It is
+// repeated here because the merged Claude card combines two agents' windows.
+export function selectPrimarySnapshot(agent) {
+  const snapshots = agent?.snapshots ?? [];
+
+  return (
+    snapshots.find((snapshot) => snapshot.windowType === "session_5h") ??
+    snapshots.find((snapshot) => snapshot.windowType === "weekly") ??
+    agent?.primarySnapshot
+  );
+}
+
+// The backend decides each window's status. The only local override is a
+// reading that expired after it was fetched.
+export function snapshotStatus(snapshot) {
+  if (!snapshot) {
+    return "unknown";
   }
 
-  return status;
+  return isStaleSnapshot(snapshot) ? "stale" : snapshot.status ?? "unknown";
+}
+
+export function isLowQuotaSnapshot(snapshot) {
+  return ["warning", "critical"].includes(snapshotStatus(snapshot));
 }
 
 export function isFreshRealSnapshot(snapshot) {
@@ -224,12 +242,12 @@ export function snapshotMeterValue(snapshot) {
   return 0;
 }
 
-export function snapshotMeterClass(snapshot) {
-  if (snapshot.windowType === "session_5h") {
-    return "session";
+// The server's CSP (style-src 'self') blocks style attributes in innerHTML, so
+// templates emit data-meter-value and the width is set through the CSSOM here.
+export function applyMeterValues(root) {
+  for (const meter of root.querySelectorAll("[data-meter-value]")) {
+    meter.style.setProperty("--value", `${meter.dataset.meterValue}%`);
   }
-
-  return snapshot.stale ? "stale" : "standard";
 }
 
 export function formatUsed(snapshot, compactNumber) {
@@ -251,11 +269,15 @@ export function formatUsed(snapshot, compactNumber) {
 // Both surfaces resolve the identical English source string to Chinese here
 // so the wording can't drift between the main dashboard and the mini panel.
 export function staleReasonLabel(snapshot, tx) {
-  if (snapshot?.freshness?.reason === "expired") {
+  if (
+    snapshot?.freshness?.reason === "expired" &&
+    snapshot.resetAt &&
+    Date.parse(snapshot.resetAt) <= Date.now()
+  ) {
     return tx("past the reported reset time", "已超过来源报告的重置时间");
   }
 
-  if (snapshot?.freshness?.reason === "too_old") {
+  if (["expired", "too_old"].includes(snapshot?.freshness?.reason)) {
     return tx("needs a refresh", "数据较旧，需要更新");
   }
 
@@ -627,10 +649,10 @@ export function buildDisplayAgents(agents, preferredSource) {
   const winner = pickPrimaryClaudeAgent(claudeCode, claudeDesktop, preferredSource);
   const sources = [claudeCode, claudeDesktop].filter(Boolean);
   const snapshots = mergeClaudeSnapshots(winner.snapshots ?? [], sources);
-  const primarySnapshot = mergeSnapshotResetTiming(
-    winner.primarySnapshot,
-    sources.flatMap((source) => source.snapshots ?? [])
-  );
+  const primarySnapshot = selectPrimarySnapshot({
+    primarySnapshot: winner.primarySnapshot,
+    snapshots
+  });
   const subscriptionTier =
     sources.find((source) => source.subscriptionTier)?.subscriptionTier ??
     winner.subscriptionTier;
@@ -641,6 +663,7 @@ export function buildDisplayAgents(agents, preferredSource) {
     primarySnapshot,
     snapshots,
     shortName: "Claude",
+    status: snapshotStatus(primarySnapshot),
     subscriptionTier
   };
 

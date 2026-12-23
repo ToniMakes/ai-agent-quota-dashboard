@@ -4,6 +4,7 @@ import {
   choosePrimarySnapshot,
   describeSnapshotFreshness,
   describeEmptyQuotaState,
+  resolvePrimaryStatus,
   resolveQuotaStatus,
   withSnapshotFreshness
 } from "./quota-state.js";
@@ -151,13 +152,27 @@ describe("quota state", () => {
     assert.equal(snapshot.freshness.reason, "fresh");
   });
 
-  it("chooses the most constrained snapshot as primary", () => {
-    const primary = choosePrimarySnapshot([
-      { ...baseSnapshot, windowType: "weekly", remainingPercent: 80 },
-      { ...baseSnapshot, windowType: "daily", remainingPercent: 8 }
-    ]);
+  it("describes the 5h window even when the weekly window is critical", () => {
+    const now = new Date("2026-08-09T00:01:00.000Z");
+    const snapshots: QuotaSnapshot[] = [
+      { ...baseSnapshot, windowType: "weekly", remainingPercent: 5 },
+      { ...baseSnapshot, windowType: "session_5h", remainingPercent: 90 }
+    ];
 
-    assert.equal(primary?.windowType, "daily");
+    assert.equal(choosePrimarySnapshot(snapshots, now)?.windowType, "session_5h");
+    assert.equal(resolvePrimaryStatus(snapshots, now), "healthy");
+    assert.deepEqual(
+      snapshots.map((snapshot) => withSnapshotFreshness(snapshot, now).status),
+      ["critical", "healthy"]
+    );
+  });
+
+  it("falls back to weekly, then to the most constrained other window", () => {
+    const daily: QuotaSnapshot = { ...baseSnapshot, windowType: "daily", remainingPercent: 8 };
+    const monthly: QuotaSnapshot = { ...baseSnapshot, windowType: "monthly" };
+
+    assert.equal(choosePrimarySnapshot([daily, baseSnapshot])?.windowType, "weekly");
+    assert.equal(choosePrimarySnapshot([monthly, daily])?.windowType, "daily");
   });
 
   it("does not describe an empty state when quota snapshots exist", () => {

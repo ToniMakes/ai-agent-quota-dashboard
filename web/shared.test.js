@@ -22,7 +22,9 @@ import {
   normalizeOnboardingPreferences,
   pickPrimaryClaudeAgent,
   preferredClaudeDashboardSource,
-  primaryMeterClass,
+  isLowQuotaSnapshot,
+  selectPrimarySnapshot,
+  snapshotStatus,
   readinessDisplayName,
   resolveInitialLanguage,
   staleReasonLabel
@@ -282,19 +284,44 @@ describe("mergeClaudeSnapshots", () => {
   });
 });
 
-describe("primaryMeterClass", () => {
-  it("uses the session class for a healthy 5h window", () => {
-    assert.equal(
-      primaryMeterClass({ windowType: "session_5h" }, "healthy"),
-      "session"
-    );
+describe("primary window and status", () => {
+  const session = { windowType: "session_5h", remainingPercent: 90, status: "healthy" };
+  const weekly = { windowType: "weekly", remainingPercent: 5, status: "critical" };
+
+  it("keeps the headline and its status on the 5h window", () => {
+    const primary = selectPrimarySnapshot({
+      primarySnapshot: weekly,
+      snapshots: [weekly, session]
+    });
+
+    assert.equal(primary, session);
+    assert.equal(snapshotStatus(primary), "healthy");
+    assert.equal(isLowQuotaSnapshot(weekly), true);
   });
 
-  it("falls back to the status for other windows", () => {
-    assert.equal(
-      primaryMeterClass({ windowType: "weekly" }, "warning"),
-      "warning"
-    );
+  it("falls back to weekly when there is no 5h window", () => {
+    assert.equal(selectPrimarySnapshot({ snapshots: [weekly] }), weekly);
+  });
+
+  it("treats a reading that expired after loading as stale, not low", () => {
+    const expired = { ...weekly, expiresAt: "2020-01-01T00:00:00.000Z" };
+
+    assert.equal(snapshotStatus(expired), "stale");
+    assert.equal(isLowQuotaSnapshot(expired), false);
+    assert.equal(snapshotStatus(undefined), "unknown");
+  });
+
+  it("gives the merged Claude card the status of its displayed window", () => {
+    const merged = buildDisplayAgents(
+      [
+        { agent: "claude-code", status: "critical", snapshots: [weekly], primarySnapshot: weekly },
+        { agent: "claude-desktop", status: "healthy", snapshots: [session], primarySnapshot: session }
+      ],
+      "cli"
+    ).find((agent) => agent.agent === "claude");
+
+    assert.equal(merged.primarySnapshot.windowType, "session_5h");
+    assert.equal(merged.status, "healthy");
   });
 });
 
@@ -429,6 +456,16 @@ describe("staleReasonLabel", () => {
 
     assert.equal(staleReasonLabel(snapshot, tx), "marked as out of date by the source");
     assert.equal(staleReasonLabel(snapshot, txZh), "数据来源标记为较旧");
+  });
+
+  it("mentions a passed reset only when the source reported one", () => {
+    const expired = { freshness: { reason: "expired" } };
+
+    assert.equal(staleReasonLabel(expired, tx), "needs a refresh");
+    assert.equal(
+      staleReasonLabel({ ...expired, resetAt: "2020-01-01T00:00:00.000Z" }, tx),
+      "past the reported reset time"
+    );
   });
 });
 

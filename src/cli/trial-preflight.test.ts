@@ -141,7 +141,8 @@ function quotaSnapshot(): QuotaSnapshotView {
       label: "fresh",
       reason: "fresh",
       status: "fresh"
-    }
+    },
+    status: "healthy"
   };
 }
 

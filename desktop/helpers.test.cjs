@@ -554,6 +554,19 @@ describe("desktop helpers", () => {
     assert.equal(summary, "Codex: 42% 2h left | Claude: waiting");
   });
 
+  it("hides stale percentages and flags other low windows in tray text", () => {
+    const weekly = { windowType: "weekly", remainingPercent: 5, status: "critical" };
+    const session = { windowType: "session_5h", remainingPercent: 90, status: "healthy" };
+
+    assert.equal(
+      summarizeAgents([
+        { shortName: "Codex", primarySnapshot: session, snapshots: [session, weekly] },
+        { shortName: "Claude", primarySnapshot: { ...session, status: "stale" } }
+      ]),
+      "Codex: 90%, weekly 5% | Claude: unknown"
+    );
+  });
+
   it("prioritizes strict trial readiness for desktop status text", () => {
     assert.equal(
       summarizeDesktopStatus(
