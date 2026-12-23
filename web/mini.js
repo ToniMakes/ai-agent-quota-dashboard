@@ -12,6 +12,7 @@ import {
   isSameSnapshot,
   isStaleSnapshot,
   languageStorageKey,
+  reportLanguageToDesktop,
   loadFirstRunOnboardingPreferences,
   mergeClaudeSnapshots,
   mergeSnapshotResetTiming,
@@ -23,6 +24,7 @@ import {
   shouldShowAgentFamily as sharedShouldShowAgentFamily,
   shouldShowClaudeCliWorkflow as sharedShouldShowClaudeCliWorkflow,
   shouldShowClaudeDesktopWorkflow as sharedShouldShowClaudeDesktopWorkflow,
+  isExhaustedSnapshot,
   isLowQuotaSnapshot,
   snapshotStatus,
   snapshotMeterValue as meterValue,
@@ -63,6 +65,7 @@ elements.shell.dataset.mode = mode;
 elements.languageToggle?.addEventListener("click", () => {
   currentLanguage = currentLanguage === "zh" ? "en" : "zh";
   window.localStorage?.setItem(languageStorageKey, currentLanguage);
+  reportLanguageToDesktop(currentLanguage);
   render();
 });
 
@@ -189,6 +192,7 @@ function applyStaticTranslations() {
   }
 }
 
+reportLanguageToDesktop(currentLanguage);
 await load();
 window.setInterval(load, refreshIntervalMs);
 
@@ -348,8 +352,8 @@ function renderAgent(agent) {
         <span
           class="status-dot ${escapeHtml(status)}"
           role="img"
-          aria-label="${escapeHtml(statusLabel(status))}"
-          title="${escapeHtml(statusLabel(status))}"
+          aria-label="${escapeHtml(snapshotStatusLabel(primary))}"
+          title="${escapeHtml(snapshotStatusLabel(primary))}"
         ></span>
         <strong>${escapeHtml(agent.shortName ?? agent.displayName)}</strong>
         <span class="mini-remaining">${formatRemaining(primary)}</span>
@@ -447,6 +451,12 @@ function renderFooter() {
   }
 }
 
+function showsDemoData() {
+  return filterAgentsByOnboarding(state.agents).some(
+    (agent) => agent.primarySnapshot?.source === "demo"
+  );
+}
+
 function footerState() {
   if (state.isRefreshing) {
     return {
@@ -472,6 +482,13 @@ function footerState() {
       target: "refresh-run-list",
       text: tx("Check finished with warnings - open Connections", "检查完成，但有提醒 - 打开连接状态"),
       title: refreshRunTitle(latestRun)
+    };
+  }
+
+  if (showsDemoData()) {
+    return {
+      kind: "info",
+      text: tx("Demo data - not your quota", "演示数据，不是你的真实额度")
     };
   }
 
@@ -731,7 +748,7 @@ function renderWindowRow(snapshot) {
   const used = status === "stale" ? "" : formatUsedText(snapshot);
   const windowText = windowLabel(snapshot.windowType);
   const heading = isLowQuotaSnapshot(snapshot)
-    ? `${windowText} · ${statusLabel(status)}`
+    ? `${windowText} · ${snapshotStatusLabel(snapshot)}`
     : windowText;
   const detailParts = [
     used ? tx("{amount} used", "已用 {amount}", { amount: used }) : "",
@@ -1084,14 +1101,18 @@ function agentDetail(primary) {
 }
 
 function lastObservedText(snapshot) {
-  return tx("Last observed {time}", "上次记录于 {time}", {
-    time: formatRelative(snapshot.observedAt)
+  return tx("Last observed {time}", "{time}记录", {
+    time: compactAge(snapshot.observedAt)
   });
 }
 
 // Short enough for the 340px surfaces; the full time is in the detail line.
 function compactAge(value) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60_000));
+
+  if (minutes < 1) {
+    return tx("just now", "刚刚");
+  }
 
   if (minutes < 60) {
     return tx("{count}m ago", "{count} 分钟前", { count: minutes });
@@ -1106,6 +1127,12 @@ function compactAge(value) {
 
 function compactObservedText(snapshot) {
   return tx("seen {time}", "{time}记录", { time: compactAge(snapshot.observedAt) });
+}
+
+function snapshotStatusLabel(snapshot) {
+  return isExhaustedSnapshot(snapshot)
+    ? tx("used up", "已用完")
+    : statusLabel(snapshotStatus(snapshot));
 }
 
 function statusLabel(status) {
@@ -1123,10 +1150,15 @@ function statusLabel(status) {
 function primaryLabel(snapshot) {
   const windowText = windowLabel(snapshot.windowType);
   const isStale = isStaleSnapshot(snapshot);
+  // The clock time needs the room that the full window name would take.
+  const shortWindowText =
+    snapshot.windowType === "session_5h" && snapshot.resetAt
+      ? tx("5h", "5 小时")
+      : windowText;
   const quotaText = isStale
     ? windowText
     : tx("{window} left", "{window} 剩余", {
-        window: windowText
+        window: shortWindowText
       });
   const timingText = isStale
     ? compactObservedText(snapshot)
@@ -1227,18 +1259,18 @@ function formatResetDistance(value) {
   let amount;
 
   if (absoluteSeconds >= 86400) {
-    amount = `${Math.round(absoluteSeconds / 86400)}d`;
+    amount = tx("{count}d", "{count} 天", { count: Math.round(absoluteSeconds / 86400) });
   } else if (absoluteSeconds >= 3600) {
-    amount = `${Math.round(absoluteSeconds / 3600)}h`;
+    amount = tx("{count}h", "{count} 小时", { count: Math.round(absoluteSeconds / 3600) });
   } else if (absoluteSeconds >= 60) {
-    amount = `${Math.round(absoluteSeconds / 60)}m`;
+    amount = tx("{count}m", "{count} 分钟", { count: Math.round(absoluteSeconds / 60) });
   } else {
-    amount = `${absoluteSeconds}s`;
+    amount = tx("{count}s", "{count} 秒", { count: absoluteSeconds });
   }
 
   return deltaSeconds < 0
-    ? tx("{amount} ago", "{amount} 前", { amount })
-    : tx("in {amount}", "{amount} 后", { amount });
+    ? tx("{amount} ago", "{amount}前", { amount })
+    : tx("in {amount}", "{amount}后", { amount });
 }
 
 function formatResetClock(value) {

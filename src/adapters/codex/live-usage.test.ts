@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { readLiveCodexUsage } from "./live-usage.js";
 import { createCodexAdapter } from "./adapter.js";
@@ -17,6 +18,17 @@ it("initializes then performs only the read RPC", async () => {
     });`;
   const result = await readLiveCodexUsage(process.execPath, ["-e", script]);
   assert.deepEqual(result.rateLimitResetCredits, { availableCount: 3, credits: null });
+});
+
+it("identifies itself with the packaged app version", async () => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+  const script = `require('readline').createInterface({input:process.stdin}).on('line',l=>{
+    const m=JSON.parse(l);
+    if(m.id===1) { client=m.params.clientInfo; console.log(JSON.stringify({id:1,result:{}})); }
+    if(m.id===2) console.log(JSON.stringify({id:2,result:{client}}));
+  }); let client;`;
+  const result = await readLiveCodexUsage(process.execPath, ["-e", script]);
+  assert.equal((result.client as { version: string }).version, version);
 });
 
 it("terminates an unresponsive app-server", async () => {

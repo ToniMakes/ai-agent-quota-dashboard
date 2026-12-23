@@ -22,6 +22,8 @@ import {
   normalizeOnboardingPreferences,
   pickPrimaryClaudeAgent,
   preferredClaudeDashboardSource,
+  isClaudeConnectionBroken,
+  isExhaustedSnapshot,
   isLowQuotaSnapshot,
   selectPrimarySnapshot,
   snapshotStatus,
@@ -299,6 +301,28 @@ describe("primary window and status", () => {
     assert.equal(isLowQuotaSnapshot(weekly), true);
   });
 
+  it("leads with an exhausted window while the 5h window is healthy", () => {
+    const empty = {
+      ...weekly,
+      remainingPercent: 0,
+      resetAt: "2999-01-02T00:00:00.000Z"
+    };
+    const emptySession = {
+      ...session,
+      remainingPercent: 0,
+      resetAt: "2999-01-01T00:00:00.000Z",
+      status: "critical"
+    };
+
+    assert.equal(selectPrimarySnapshot({ snapshots: [session, empty] }), empty);
+    assert.equal(isExhaustedSnapshot(empty), true);
+    assert.equal(isExhaustedSnapshot(weekly), false);
+    assert.equal(selectPrimarySnapshot({ snapshots: [emptySession, empty] }), empty);
+
+    const expired = { ...empty, expiresAt: "2020-01-01T00:00:00.000Z" };
+    assert.equal(selectPrimarySnapshot({ snapshots: [session, expired] }), session);
+  });
+
   it("falls back to weekly when there is no 5h window", () => {
     assert.equal(selectPrimarySnapshot({ snapshots: [weekly] }), weekly);
   });
@@ -430,6 +454,21 @@ describe("filterAgentsByOnboarding / buildDisplayAgents", () => {
     const visible = filterAgentsByOnboarding(agents, preferences).map((agent) => agent.agent);
 
     assert.deepEqual(visible, ["codex", "claude-desktop"]);
+  });
+
+  it("uses the newer reading when both Claude sources are selected", () => {
+    const preferences = normalizeOnboardingPreferences({
+      completed: true,
+      claudeSources: { cli: true, desktop: true }
+    });
+    const visible = filterAgentsByOnboarding(agents, preferences);
+    const merged = buildDisplayAgents(
+      visible,
+      preferredClaudeDashboardSource(preferences)
+    ).find((agent) => agent.agent === "claude");
+
+    assert.equal(visible.length, 3);
+    assert.equal(merged.primarySnapshot.source, "official_statusline");
   });
 
   it("merges Claude Code and Claude Desktop into one card honoring the selected source", () => {
@@ -584,5 +623,17 @@ describe("readinessDisplayName", () => {
   it("translates known display names only in Chinese", () => {
     assert.equal(readinessDisplayName({ displayName: "Mode" }, "en"), "Mode");
     assert.equal(readinessDisplayName({ displayName: "Mode" }, "zh"), "模式");
+  });
+});
+
+describe("Claude Code connection", () => {
+  it("is broken only when AIQD's own script cannot run", () => {
+    const connected = { statusLineManagedByApp: true, shimExists: true };
+
+    assert.equal(isClaudeConnectionBroken(connected), false);
+    assert.equal(isClaudeConnectionBroken({ ...connected, shimIssue: "target_missing" }), true);
+    assert.equal(isClaudeConnectionBroken({ ...connected, shimExists: false }), true);
+    assert.equal(isClaudeConnectionBroken({ statusLineManagedByApp: false }), false);
+    assert.equal(isClaudeConnectionBroken(undefined), false);
   });
 });

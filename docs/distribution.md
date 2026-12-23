@@ -80,13 +80,12 @@ For packaged releases, startup control is provided in two places:
 
 - Installer option: `Start AIQD when I sign in (tray only)`
 - App Settings toggle: `Launch at startup` in Desktop Preferences
-- Dashboard topbar toggle: `Startup`
 
 The first packaged release defaults startup to off. Startup behavior is explicit and reversible: it only ever starts AIQD's own local backend and tray shell, never a full dashboard window, unless setup or recovery needs attention.
 
 Implementation notes:
 
-- The Windows Settings and topbar toggles read and write AIQD's current-user Run entry directly.
+- The Windows Settings toggle reads and writes AIQD's current-user Run entry directly.
 - macOS can use Electron's packaged-app login item APIs: `app.setLoginItemSettings()` and `app.getLoginItemSettings()`.
 - Windows startup entries use the packaged executable with `--background`, so sign-in starts only the tray shell and local backend unless setup or recovery guidance needs attention.
 - Source mode does not create an official startup entry.

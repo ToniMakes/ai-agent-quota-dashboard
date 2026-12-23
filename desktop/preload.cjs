@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("aiqdDesktop", {
     ipcRenderer.invoke("dashboard-close-preference:set", mode),
   setFirstRunOnboarding: (preferences) =>
     ipcRenderer.invoke("first-run-onboarding:set", preferences),
+  setLanguage: (language) => ipcRenderer.invoke("ui-language:set", language),
   setLaunchAtStartup: (enabled) =>
     ipcRenderer.invoke("launch-at-startup:set", Boolean(enabled)),
   showNotification: (title, body) =>

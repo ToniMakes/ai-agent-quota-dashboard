@@ -32,9 +32,17 @@ function buildDashboardClosePreferenceStatus(state = {}) {
   };
 }
 
+function normalizeUiLanguage(value) {
+  return value === "zh" ? "zh" : "en";
+}
+
+function pickText(language, en, zh) {
+  return normalizeUiLanguage(language) === "zh" ? zh : en;
+}
+
 function summarizeAgents(agents, options = {}) {
   if (!Array.isArray(agents) || agents.length === 0) {
-    return "No agents configured";
+    return pickText(options.language, "No agents configured", "尚未设置数据来源");
   }
 
   return agents
@@ -43,12 +51,12 @@ function summarizeAgents(agents, options = {}) {
 }
 
 function summarizeDesktopStatus(agents, readiness, options = {}) {
-  const readinessSummary = summarizeTrialReadiness(readiness);
+  const readinessSummary = summarizeTrialReadiness(readiness, options.language);
 
   return readinessSummary ?? summarizeAgents(agents, options);
 }
 
-function summarizeTrialReadiness(readiness) {
+function summarizeTrialReadiness(readiness, language) {
   if (!readiness || readiness.ok) {
     return undefined;
   }
@@ -60,30 +68,37 @@ function summarizeTrialReadiness(readiness) {
     .filter((check) => check.status === "fail")
     .map((check) => check.displayName)
     .filter(Boolean)
-    .join(", ");
+    .join(pickText(language, ", ", "、"));
 
   if (total === 0) {
-    return "Trial: not ready";
+    return pickText(language, "Trial: not ready", "数据来源未就绪");
   }
 
-  return `Trial: ${ready}/${total} ready${missing ? ` - ${missing}` : ""}`;
+  return pickText(
+    language,
+    `Trial: ${ready}/${total} ready${missing ? ` - ${missing}` : ""}`,
+    `数据来源：${ready}/${total} 已就绪${missing ? `，待处理：${missing}` : ""}`
+  );
 }
 
 function buildTrayMenuTemplate(input) {
   const actions = input.actions ?? {};
   const shortcuts = input.shortcuts ?? {};
-  const refreshLabel = input.isRefreshing ? "Refreshing" : "Refresh Now";
+  const text = (en, zh) => pickText(input.language, en, zh);
+  const refreshLabel = input.isRefreshing
+    ? text("Refreshing", "正在刷新")
+    : text("Refresh Now", "立即刷新");
 
   return [
     { label: input.trayStatus, enabled: false },
     { type: "separator" },
     {
-      label: "Open Mini Panel",
+      label: text("Open Mini Panel", "打开小面板"),
       accelerator: shortcuts.panel,
       click: actions.togglePanelWindow
     },
     {
-      label: "Toggle Desktop Widget",
+      label: text("Toggle Desktop Widget", "显示或隐藏桌面小组件"),
       accelerator: shortcuts.widget,
       click: actions.toggleWidgetWindow
     },
@@ -94,11 +109,20 @@ function buildTrayMenuTemplate(input) {
       click: actions.refreshTrayNow
     },
     { type: "separator" },
-    { label: "Open Dashboard", click: actions.openDashboardWindow },
-    { label: "Open Diagnostics", click: actions.openDoctorWindow },
-    { label: "Open Settings", click: actions.openSettingsWindow },
+    {
+      label: text("Open Dashboard", "打开主面板"),
+      click: actions.openDashboardWindow
+    },
+    {
+      label: text("Connections", "连接状态"),
+      click: actions.openDoctorWindow
+    },
+    {
+      label: text("Open Settings", "打开设置"),
+      click: actions.openSettingsWindow
+    },
     { type: "separator" },
-    { label: "Quit", click: actions.quit }
+    { label: text("Quit", "退出"), click: actions.quit }
   ];
 }
 
@@ -435,19 +459,25 @@ function trimLogTail(value, maxLength = 1600) {
   return `...${value.slice(value.length - maxLength)}`;
 }
 
-const trayWindowLabels = { session_5h: "5-hour", weekly: "weekly" };
+const trayWindowLabels = {
+  en: { session_5h: "5-hour", weekly: "weekly" },
+  zh: { session_5h: "5 小时", weekly: "每周" }
+};
 
 function summarizeAgent(agent, options = {}) {
   const snapshot = agent.primarySnapshot;
   const name = agent.shortName ?? agent.displayName ?? agent.agent;
+  const language = normalizeUiLanguage(options.language);
+  const text = (en, zh) => pickText(language, en, zh);
+  const separator = text(": ", "：");
 
   if (!snapshot) {
     if (agent.emptyState?.reason === "waiting_for_statusline_data") {
-      return `${name}: waiting`;
+      return `${name}${separator}${text("waiting", "等待数据")}`;
     }
 
     if (agent.emptyState?.reason === "adapter_error") {
-      return `${name}: check`;
+      return `${name}${separator}${text("check", "需检查")}`;
     }
 
     if (
@@ -455,10 +485,10 @@ function summarizeAgent(agent, options = {}) {
       agent.emptyState?.reason === "no_supported_source" ||
       agent.emptyState?.reason === "no_quota_data"
     ) {
-      return `${name}: setup`;
+      return `${name}${separator}${text("setup", "待设置")}`;
     }
 
-    return `${name}: --`;
+    return `${name}${separator}--`;
   }
 
   const lowWindows = (agent.snapshots ?? [])
@@ -470,12 +500,12 @@ function summarizeAgent(agent, options = {}) {
     )
     .map(
       (item) =>
-        `, ${trayWindowLabels[item.windowType] ?? item.windowType} ${Math.round(item.remainingPercent)}%`
+        `${text(", ", "，")}${trayWindowLabels[language][item.windowType] ?? item.windowType} ${Math.round(item.remainingPercent)}%`
     )
     .join("");
 
   if (snapshot.status === "stale") {
-    return `${name}: unknown${lowWindows}`;
+    return `${name}${separator}${text("unknown", "未知")}${lowWindows}`;
   }
 
   const remaining =
@@ -488,34 +518,46 @@ function summarizeAgent(agent, options = {}) {
     ? ` ${formatResetDistance(snapshot.resetAt, options)}`
     : "";
 
-  return `${name}: ${remaining}${reset}${lowWindows}`;
+  // A bare number reads as the 5-hour window, so name any other used-up one.
+  const windowName =
+    snapshot.remainingPercent === 0 && snapshot.windowType !== "session_5h"
+      ? trayWindowLabels[language][snapshot.windowType]
+      : undefined;
+
+  return `${name}${separator}${windowName ? `${windowName} ` : ""}${remaining}${reset}${lowWindows}`;
 }
 
 function formatResetDistance(value, options = {}) {
   const parsed = Date.parse(value);
 
   if (Number.isNaN(parsed)) {
-    return "reset unknown";
+    return pickText(options.language, "reset unknown", "重置时间未知");
   }
 
   const nowMs = options.nowMs ?? Date.now();
   const seconds = Math.round((parsed - nowMs) / 1000);
   const absoluteSeconds = Math.abs(seconds);
-  const suffix = seconds < 0 ? "ago" : "left";
+  const past = seconds < 0;
+  const format = (value, enUnit, zhUnit) =>
+    pickText(
+      options.language,
+      `${value}${enUnit} ${past ? "ago" : "left"}`,
+      past ? `${value} ${zhUnit}前已重置` : `${value} ${zhUnit}后重置`
+    );
 
   if (absoluteSeconds >= 86_400) {
-    return `${Math.round(absoluteSeconds / 86_400)}d ${suffix}`;
+    return format(Math.round(absoluteSeconds / 86_400), "d", "天");
   }
 
   if (absoluteSeconds >= 3_600) {
-    return `${Math.round(absoluteSeconds / 3_600)}h ${suffix}`;
+    return format(Math.round(absoluteSeconds / 3_600), "h", "小时");
   }
 
   if (absoluteSeconds >= 60) {
-    return `${Math.round(absoluteSeconds / 60)}m ${suffix}`;
+    return format(Math.round(absoluteSeconds / 60), "m", "分钟");
   }
 
-  return `${absoluteSeconds}s ${suffix}`;
+  return format(absoluteSeconds, "s", "秒");
 }
 
 function hasClaudeWaitingState(agents) {
@@ -697,6 +739,7 @@ module.exports = {
   launchAtStartupQueryOptions,
   launchAtStartupSetOptions,
   normalizeDashboardClosePreferenceMode,
+  normalizeUiLanguage,
   parseLaunchAtStartupCliValue,
   resolveWidgetBounds,
   resolveDesktopShortcuts,

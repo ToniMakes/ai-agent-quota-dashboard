@@ -167,6 +167,39 @@ describe("quota state", () => {
     );
   });
 
+  it("describes an exhausted window ahead of a healthy 5h window", () => {
+    const now = new Date("2026-08-09T00:01:00.000Z");
+    const session: QuotaSnapshot = {
+      ...baseSnapshot,
+      windowType: "session_5h",
+      remainingPercent: 100,
+      resetAt: "2026-08-09T05:00:00.000Z"
+    };
+    const weekly: QuotaSnapshot = {
+      ...baseSnapshot,
+      windowType: "weekly",
+      remainingPercent: 0,
+      resetAt: "2026-08-12T00:00:00.000Z"
+    };
+    const emptySession = { ...session, remainingPercent: 0 };
+    const primaryWindow = (snapshots: QuotaSnapshot[]) =>
+      choosePrimarySnapshot(snapshots, now)?.windowType;
+
+    assert.equal(primaryWindow([session, weekly]), "weekly");
+    assert.equal(resolvePrimaryStatus([session, weekly], now), "critical");
+    // Both exhausted: the later reset decides when use can resume.
+    assert.equal(primaryWindow([emptySession, weekly]), "weekly");
+    assert.equal(
+      primaryWindow([emptySession, { ...weekly, resetAt: "2026-08-09T02:00:00.000Z" }]),
+      "session_5h"
+    );
+    const { resetAt: _unknown, ...weeklyWithoutReset } = weekly;
+    assert.equal(primaryWindow([emptySession, weeklyWithoutReset]), "weekly");
+    // An outdated reading or a used-up credit balance does not take over.
+    assert.equal(primaryWindow([session, { ...weekly, stale: true }]), "session_5h");
+    assert.equal(primaryWindow([session, { ...weekly, windowType: "credits" }]), "session_5h");
+  });
+
   it("falls back to weekly, then to the most constrained other window", () => {
     const daily: QuotaSnapshot = { ...baseSnapshot, windowType: "daily", remainingPercent: 8 };
     const monthly: QuotaSnapshot = { ...baseSnapshot, windowType: "monthly" };

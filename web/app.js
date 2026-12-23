@@ -19,6 +19,7 @@ import {
   isSameSnapshot,
   isStaleSnapshot,
   languageStorageKey,
+  reportLanguageToDesktop,
   loadFirstRunOnboardingPreferences,
   mergeClaudeSnapshots,
   mergeSnapshotResetTiming,
@@ -31,6 +32,8 @@ import {
   shouldShowAgentFamily as sharedShouldShowAgentFamily,
   shouldShowClaudeCliWorkflow as sharedShouldShowClaudeCliWorkflow,
   shouldShowClaudeDesktopWorkflow as sharedShouldShowClaudeDesktopWorkflow,
+  isClaudeConnectionBroken,
+  isExhaustedSnapshot,
   isLowQuotaSnapshot,
   snapshotStatus,
   snapshotMeterValue,
@@ -110,7 +113,6 @@ const elements = {
   startupContent: document.querySelector("#startup-content"),
   startupPanel: document.querySelector("#startup-panel"),
   tabs: document.querySelectorAll(".tab"),
-  topbarStartupControl: document.querySelector("#topbar-startup-control"),
   views: document.querySelectorAll(".view")
 };
 
@@ -122,6 +124,7 @@ let statuslineWatchInFlight = false;
 elements.languageToggle?.addEventListener("click", () => {
   currentLanguage = currentLanguage === "zh" ? "en" : "zh";
   window.localStorage?.setItem(languageStorageKey, currentLanguage);
+  reportLanguageToDesktop(currentLanguage);
   render();
 });
 
@@ -434,6 +437,7 @@ document.addEventListener("submit", async (event) => {
 activateView(requestedViewName());
 state.setupDetailTarget = setupDetailTargetFromTargetId(requestedTargetId());
 
+reportLanguageToDesktop(currentLanguage);
 await load();
 scrollToRequestedTarget();
 
@@ -1098,8 +1102,6 @@ function render() {
     time: formatRelative(state.generatedAt)
   });
   renderRefreshStatus();
-  renderTopbarStartupControl();
-  syncTopbarActionWidths();
   renderAgents();
   renderResets();
   renderEvents();
@@ -1119,20 +1121,6 @@ function render() {
   arrangeSettingsPanels();
   scheduleStatuslineWatch();
 }
-
-function syncTopbarActionWidths() {
-  const actions = document.querySelector(".topbar-actions");
-  const primary = document.querySelector(".topbar-primary-actions");
-  const startup = elements.topbarStartupControl;
-
-  if (!actions || !primary || !startup) {
-    return;
-  }
-
-  startup.style.width = `${primary.getBoundingClientRect().width}px`;
-}
-
-window.addEventListener("resize", syncTopbarActionWidths);
 
 function arrangeSettingsPanels() {
   const container = elements.settingsView;
@@ -1595,7 +1583,7 @@ function renderAgentCard(agent, options = {}) {
             }
           </p>
         </div>
-        <span class="badge ${status}">${escapeHtml(statusLabel(status))}</span>
+        <span class="badge ${status}">${escapeHtml(snapshotStatusLabel(primary))}</span>
       </div>
 
       ${quotaSummary}
@@ -1659,7 +1647,16 @@ function renderStaleQuotaSummary(agent, snapshot) {
     agent.provider === "anthropic" && snapshot.source === "local_quota_snapshot";
   const isCodex = agent.agent === "codex";
   const isMergedClaude = agent.agent === "claude" && agent.provider === "anthropic";
-  const action = isClaudeCode && isMergedClaude
+  const canRepairClaude =
+    isMergedClaude &&
+    shouldShowClaudeCliWorkflow() &&
+    isClaudeConnectionBroken(state.setupStatus);
+  const action = canRepairClaude
+    ? tx(
+        "The Claude Code connection is broken. Repair it in Settings.",
+        "Claude Code 连接已失效，请到设置中修复。"
+      )
+    : isClaudeCode && isMergedClaude
     ? tx(
         "Open Claude Desktop and use it once, then refresh AIQD. Claude Code is optional.",
         "打开 Claude Desktop 并使用一次，然后刷新 AIQD。Claude Code 只是可选来源。"
@@ -1935,7 +1932,7 @@ function renderQuotaWindowRow(snapshot, options = {}) {
         <span class="quota-window-name">${escapeHtml(windowLabel(snapshot.windowType))}</span>
         ${
           isLowQuotaSnapshot(snapshot)
-            ? `<span class="badge ${status}">${escapeHtml(statusLabel(status))}</span>`
+            ? `<span class="badge ${status}">${escapeHtml(snapshotStatusLabel(snapshot))}</span>`
             : ""
         }
         <strong class="quota-window-remaining">${escapeHtml(
@@ -2236,7 +2233,12 @@ function buildDoctorClaudeChecklistItem() {
   const desktopReady = desktopItem?.state === "pass";
   const cliReady = cliItem?.state === "pass";
   const ready = desktopReady || cliReady;
-  const primary = desktopReady ? desktopItem : cliReady ? cliItem : desktopItem ?? cliItem;
+  const cliBroken = showCli && isClaudeConnectionBroken(state.setupStatus);
+  const primary = desktopReady
+    ? desktopItem
+    : cliReady || cliBroken
+      ? cliItem
+      : desktopItem ?? cliItem;
 
   return {
     actionLabel: tx("Settings", "设置"),
@@ -2722,7 +2724,9 @@ function buildInitialSetupModel(items, readiness) {
   const selectedSourcesSatisfied = codexSatisfied && claudeSatisfied;
   const claudeDesktopIsRequiredSlot =
     showClaudeDesktop && (!showClaudeCli || (claudeDesktopComplete && !claudeComplete));
-  const claudeManaged = Boolean(state.setupStatus?.statusLineManagedByApp);
+  const claudeManaged =
+    Boolean(state.setupStatus?.statusLineManagedByApp) &&
+    !isClaudeConnectionBroken(state.setupStatus);
   const claudeWaiting = claudeManaged && !claudeComplete;
   const claudeCliAvailable = Boolean(state.setupStatus?.claudeCliAvailable);
   const claudeCliOnPath = state.setupStatus?.claudeCliOnPath !== false;
@@ -3953,6 +3957,9 @@ function buildClaudeOverviewItem() {
     shouldShowClaudeDesktopWorkflow() &&
     isFreshRealSnapshot(findAgent("claude-desktop")?.primarySnapshot);
   const ready = cliReady || desktopReady;
+  const nextAction = isClaudeConnectionBroken(status)
+    ? claudeRepairText()
+    : localizedNextAction(status?.nextAction);
   const detailParts = [];
 
   if (status?.latestWindowTypes?.length > 0) {
@@ -3984,7 +3991,7 @@ function buildClaudeOverviewItem() {
         )
       : detailParts.length > 0
         ? detailParts.join(" / ")
-        : localizedNextAction(status?.nextAction) ??
+        : nextAction ??
           tx(
             "Open Claude setup, then install or connect Claude Code from the guided button, or use Claude Desktop instead.",
             "打开 Claude 设置，然后按引导按钮安装或接入 Claude Code，或者改用 Claude Desktop。"
@@ -3996,7 +4003,7 @@ function buildClaudeOverviewItem() {
           "Claude Desktop usage was detected automatically; no CLI setup needed.",
           "已自动检测到 Claude Desktop 用量；不需要再设置 CLI。"
         )
-      : localizedNextAction(status?.nextAction) ??
+      : nextAction ??
         tx(
           "Open Claude setup, then install or connect Claude Code from the guided button, or use Claude Desktop instead.",
           "打开 Claude 设置，然后按引导按钮安装或接入 Claude Code，或者改用 Claude Desktop。"
@@ -4540,6 +4547,11 @@ function renderSettings() {
       desktopReady,
       cliReady
     })}
+    ${
+      showClaudeCli && showClaudeDesktop
+        ? renderClaudeConnectionRow(status)
+        : ""
+    }
 
     ${renderAdvancedDetails(
       tx("Claude technical details", "Claude 技术细节"),
@@ -4589,13 +4601,33 @@ function renderClaudeStatusRow({ status, showClaudeCli, showClaudeDesktop, deskt
   return "";
 }
 
+function claudeRepairText() {
+  return tx(
+    "Claude Code can no longer send quota to AIQD. Repair the connection, then use Claude Code once.",
+    "Claude Code 无法再向 AIQD 发送额度。请修复连接，然后使用一次 Claude Code。"
+  );
+}
+
+// Claude Desktop leads the status row, so a selected CLI source that still
+// needs setup or repair gets its own row.
+function renderClaudeConnectionRow(status) {
+  const needsConnection =
+    isClaudeConnectionBroken(status) ||
+    (state.onboardingPreferences?.completed && !status.statusLineManagedByApp);
+
+  return needsConnection ? renderClaudeCliStatusRow(status) : "";
+}
+
 function renderClaudeCliStatusRow(status) {
-  const needsSetup = !status.statusLineManagedByApp || !status.shimExists;
+  const broken = isClaudeConnectionBroken(status);
+  const needsSetup = broken || !status.statusLineManagedByApp;
   const missingRateLimits = status.latestIssueCode === "missing_rate_limits";
   const inputIssue =
     status.latestIssueCode === "empty_input" || status.latestIssueCode === "invalid_json";
 
-  const detail = needsSetup
+  const detail = broken
+    ? claudeRepairText()
+    : needsSetup
     ? localizedNextAction(status.nextAction) ??
       tx("Install or connect Claude Code below.", "在下面安装或接入 Claude Code。")
     : inputIssue
@@ -4615,7 +4647,11 @@ function renderClaudeCliStatusRow(status) {
       <div class="settings-detail">${escapeHtml(detail)}</div>
       <div class="connection-summary-actions">
         <span class="badge ${needsSetup ? "warning" : "stale"}">${escapeHtml(
-          needsSetup ? tx("Needs setup", "需要设置") : tx("Waiting", "等待中")
+          broken
+            ? tx("Needs repair", "需要修复")
+            : needsSetup
+              ? tx("Needs setup", "需要设置")
+              : tx("Waiting", "等待中")
         )}</span>
         ${renderClaudeConnectionAction(status)}
       </div>
@@ -4651,11 +4687,15 @@ function renderClaudeCliTechnicalDetails(status) {
         tx("Statusline", "状态栏"),
         status.statusLineConfigured
           ? status.statusLineManagedByApp
-            ? tx("Managed by AIQD", "由 AIQD 管理")
+            ? isClaudeConnectionBroken(status)
+              ? tx("Needs repair", "需要修复")
+              : tx("Managed by AIQD", "由 AIQD 管理")
             : tx("Configured elsewhere", "由其他配置管理")
           : tx("Not configured", "未配置"),
         formatStatuslineCommandDetail(status),
-        status.statusLineManagedByApp ? "healthy" : "warning"
+        status.statusLineManagedByApp && !isClaudeConnectionBroken(status)
+          ? "healthy"
+          : "warning"
       )}
       ${settingsRow(
         tx("Snapshot", "快照"),
@@ -4731,7 +4771,9 @@ function renderClaudeConnectionAction(status) {
     const label =
       setupAction === "install"
         ? tx("Install Claude Code CLI", "安装 Claude Code CLI")
-        : tx("Connect Claude data", "接入 Claude 数据");
+        : isClaudeConnectionBroken(status)
+          ? tx("Repair connection", "修复连接")
+          : tx("Connect Claude data", "接入 Claude 数据");
 
     return `
       <button
@@ -4770,7 +4812,7 @@ function claudeSetupActionForStatus(status) {
     return "install";
   }
 
-  if (!status.statusLineManagedByApp) {
+  if (!status.statusLineManagedByApp || isClaudeConnectionBroken(status)) {
     return "connect";
   }
 
@@ -4778,6 +4820,10 @@ function claudeSetupActionForStatus(status) {
 }
 
 function formatStatuslineCommandDetail(status) {
+  if (isClaudeConnectionBroken(status)) {
+    return claudeRepairText();
+  }
+
   if (status.statusLineManagedByApp) {
     return tx(
       "Internal AIQD receiver is installed for Claude Code. Do not copy or run the statusline command manually; open Claude Code from the project command instead.",
@@ -4818,7 +4864,9 @@ function renderRealDataSteps(status) {
     {
       badge: "1",
       title: tx("Local receiver", "本地额度接收器"),
-      detail: status.statusLineManagedByApp
+      detail: isClaudeConnectionBroken(status)
+        ? claudeRepairText()
+        : status.statusLineManagedByApp
         ? tx(
             "Ready. Claude Code will call it automatically.",
             "已就绪。Claude Code 会自动调用它。"
@@ -4827,7 +4875,10 @@ function renderRealDataSteps(status) {
             "Use the first-run current step above to connect Claude Code.",
             "请使用上方首次运行的当前步骤接入 Claude Code。"
           ),
-      state: status.statusLineManagedByApp ? "pass" : "warn"
+      state:
+        status.statusLineManagedByApp && !isClaudeConnectionBroken(status)
+          ? "pass"
+          : "warn"
     },
     {
       badge: "2",
@@ -5083,15 +5134,10 @@ function renderAgentPreferencesSettings() {
             <div class="preference-section-heading is-subtle">
               <strong>${escapeHtml(tx("Claude sources", "Claude 来源"))}</strong>
               <span>${escapeHtml(
-                preferences.claudeSources.desktop
-                  ? tx(
-                      "Claude Desktop is used by default when checked.",
-                      "勾选后，AIQD 默认使用 Claude Desktop。"
-                    )
-                  : tx(
-                      "Claude Code CLI is shown only when Desktop is not selected.",
-                      "只有未选择 Desktop 时才显示 Claude Code CLI 主流程。"
-                    )
+                tx(
+                  "If both are checked, AIQD uses the newer reading.",
+                  "两个都勾选时，AIQD 使用较新的记录。"
+                )
               )}</span>
             </div>
             ${renderAgentPreferenceRow({
@@ -5325,41 +5371,8 @@ function countCreditsWithinReminder(reminder) {
 }
 
 function renderStartupControls() {
-  renderTopbarStartupControl();
   renderDesktopStartupSettings();
   renderRealDataOverview();
-}
-
-function renderTopbarStartupControl() {
-  if (!elements.topbarStartupControl) {
-    return;
-  }
-
-  const status = state.launchAtStartupStatus;
-  const enabled = launchAtStartupDisplayEnabled(status);
-  const disabled = launchAtStartupToggleDisabled(status);
-  const title = status
-    ? launchAtStartupDetail(status)
-    : tx("Startup status is loading.", "正在读取开机启动状态。");
-
-  elements.topbarStartupControl.innerHTML = `
-    <label
-      class="topbar-startup-toggle ${enabled ? "is-on" : ""} ${
-        disabled ? "is-disabled" : ""
-      }"
-      title="${escapeHtml(title)}"
-    >
-      <span class="topbar-startup-label">${escapeHtml(tx("Startup", "开机启动"))}</span>
-      <input
-        type="checkbox"
-        data-launch-at-startup-toggle
-        aria-label="${escapeHtml(tx("Launch AIQD at startup", "开机启动 AIQD"))}"
-        ${enabled ? "checked" : ""}
-        ${disabled ? "disabled" : ""}
-      />
-      <span class="topbar-startup-switch" aria-hidden="true"></span>
-    </label>
-  `;
 }
 
 function launchAtStartupDisplayEnabled(status) {
@@ -6257,6 +6270,12 @@ function confidenceLabel(confidence) {
   return labels[confidence] ?? confidence ?? statusLabel("unknown");
 }
 
+function snapshotStatusLabel(snapshot) {
+  return isExhaustedSnapshot(snapshot)
+    ? tx("used up", "已用完")
+    : statusLabel(snapshotStatus(snapshot));
+}
+
 function statusLabel(status) {
   const labels = {
     critical: tx("critical", "严重"),
@@ -6299,6 +6318,7 @@ function localizedReadinessLabel(label) {
     ["Waiting for Claude Code data", "等待 Claude Code 数据"],
     ["Waiting for Claude Code CLI command", "等待 Claude Code 命令"],
     ["Claude Code setup needed", "需要设置 Claude Code"],
+    ["Claude Code connection needs repair", "Claude Code 连接需要修复"],
     ["Codex manual snapshot ready", "Codex 手动兜底已就绪"],
     ["Claude Code data ready", "Claude Code 数据已就绪"]
   ]);

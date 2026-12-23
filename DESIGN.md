@@ -118,6 +118,7 @@
 | AIQD 执行检查的时间 | Last checked | 上次检查 |
 | 来源记录数据的时间 | Last observed | 最后记录 |
 | 过期 | Out of date | 数据已过期 |
+| 剩余为 0 | used up | 已用完 |
 | 未提供重置时间 | Reset time not reported by this source | 此来源未提供重置时间 |
 | 连接页 | Connections | 连接状态 |
 | 演示数据 | Demo data | 演示数据 |

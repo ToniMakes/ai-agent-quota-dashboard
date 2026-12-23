@@ -91,9 +91,9 @@ Current freshness limits:
 
 - All freshness limits live in `src/config/policy.ts`.
 
-Each snapshot returned by the API carries its own `status`. The primary window is 5-hour, then weekly, then the most constrained remaining window. The agent status, headline number, badge, and main meter all describe that window. Other windows in `warning` or `critical` are flagged separately.
+Each snapshot returned by the API carries its own `status`. The primary window is an exhausted 5-hour or weekly window (the later reset wins if both are exhausted), then 5-hour, then weekly, then the most constrained remaining window. The agent status, headline number, badge, and main meter all describe that window. Other windows in `warning` or `critical` are flagged separately.
 
-`web/shared.js` repeats only the window order, because the merged Claude card can combine windows from two agents. It also marks a reading stale if it expires after loading.
+`web/shared.js` repeats only this window selection, because the merged Claude card can combine windows from two agents. It also marks a reading stale if it expires after loading.
 
 ## Storage locations
 
@@ -104,7 +104,7 @@ Each snapshot returned by the API carries its own `status`. The primary window i
 | Claude Code readings | `~/.ai-agent-quota-dashboard/claude-code/` |
 | Codex manual fallback | `~/.ai-agent-quota-dashboard/codex/` |
 | Onboarding, close behavior, reset reminders, widget position | `desktop-state.json` in Electron user data |
-| Language and reset-credit reminder preferences | Browser `localStorage` |
+| Language and reset-credit reminder preferences | Browser `localStorage`; the renderer reports the language to Electron, which keeps a copy in `desktop-state.json` for the tray and native dialogs |
 | Launch at sign-in | Windows current-user Run entry |
 
 Onboarding also falls back to `localStorage` outside the desktop app.

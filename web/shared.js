@@ -12,6 +12,13 @@ export const claudeCodeAgentId = "claude-code";
 export const claudeDesktopAgentId = "claude-desktop";
 
 export const languageStorageKey = "aiqd.language";
+
+// The desktop tray lives in the main process and cannot read localStorage.
+export function reportLanguageToDesktop(language) {
+  void Promise.resolve(window.aiqdDesktop?.setLanguage?.(language)).catch(
+    () => {}
+  );
+}
 export const defaultLanguage = "en";
 export const codexResetCreditReminderStorageKey =
   "aiqd:codex-reset-credit-reminder:v1";
@@ -177,12 +184,30 @@ export function mergeClaudeSnapshots(winnerSnapshots, sources) {
   return Array.from(byWindow.values());
 }
 
+const blockingWindowOrder = ["session_5h", "weekly"];
+
+function compareBlockingWindows(left, right) {
+  return (
+    Date.parse(right.resetAt ?? "") - Date.parse(left.resetAt ?? "") ||
+    blockingWindowOrder.indexOf(right.windowType) -
+      blockingWindowOrder.indexOf(left.windowType)
+  );
+}
+
 // Must match the backend's primary-window order (core/quota-state.ts). It is
 // repeated here because the merged Claude card combines two agents' windows.
 export function selectPrimarySnapshot(agent) {
   const snapshots = agent?.snapshots ?? [];
+  const blocking = snapshots
+    .filter(
+      (snapshot) =>
+        blockingWindowOrder.includes(snapshot.windowType) &&
+        isExhaustedSnapshot(snapshot)
+    )
+    .sort(compareBlockingWindows)[0];
 
   return (
+    blocking ??
     snapshots.find((snapshot) => snapshot.windowType === "session_5h") ??
     snapshots.find((snapshot) => snapshot.windowType === "weekly") ??
     agent?.primarySnapshot
@@ -201,6 +226,18 @@ export function snapshotStatus(snapshot) {
 
 export function isLowQuotaSnapshot(snapshot) {
   return ["warning", "critical"].includes(snapshotStatus(snapshot));
+}
+
+export function isExhaustedSnapshot(snapshot) {
+  return snapshotStatus(snapshot) === "critical" && snapshot.remainingPercent <= 0;
+}
+
+// Claude Code calls a small AIQD script that stores absolute paths. It stops
+// recording quota when AIQD moves, and opening Claude Code cannot fix that.
+export function isClaudeConnectionBroken(status) {
+  return Boolean(
+    status?.statusLineManagedByApp && (status.shimIssue || !status.shimExists)
+  );
 }
 
 export function isFreshRealSnapshot(snapshot) {
@@ -548,8 +585,7 @@ export function shouldShowClaudeCliWorkflow(onboardingPreferences) {
     return true;
   }
 
-  const sources = selectedClaudeSources(onboardingPreferences);
-  return sources.cli && !sources.desktop;
+  return selectedClaudeSources(onboardingPreferences).cli;
 }
 
 export function filterAgentsByOnboarding(agents, onboardingPreferences) {
@@ -581,15 +617,12 @@ export function preferredClaudeDashboardSource(onboardingPreferences) {
 
   const sources = selectedClaudeSources(onboardingPreferences);
 
-  if (sources.desktop) {
-    return "desktop";
+  // With both selected, the dashboard uses whichever has the newer reading.
+  if (sources.desktop && sources.cli) {
+    return undefined;
   }
 
-  if (sources.cli) {
-    return "cli";
-  }
-
-  return undefined;
+  return sources.desktop ? "desktop" : "cli";
 }
 
 // The dashboard shows one Claude card, not two: Claude Code CLI and Claude

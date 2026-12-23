@@ -6,6 +6,14 @@ This project follows semantic versioning loosely while it is pre-1.0: minor vers
 
 ## [Unreleased]
 
+- AIQD now detects when the Claude Code connection stopped working because AIQD or Node.js moved, and offers a Repair connection button in Settings. Previously it reported the connection as fine.
+- Fixed the Claude Code connection in installed Windows builds, which could open AIQD instead of recording quota, and in user folders with non-English characters. If you connected Claude Code with 0.1.0, use Repair connection once.
+- Selecting both Claude sources now uses the newer reading. Previously Claude Code was ignored whenever Claude Desktop was selected.
+- When the 5-hour or weekly quota is used up, it now becomes the headline and is labeled Used up, instead of showing the other window as healthy.
+- The tray menu, tray status, and close prompt now follow the language selected in AIQD, and the tray uses Connections instead of Diagnostics.
+- Removed the startup switch from the dashboard header. Launch at startup stays in Settings.
+- The mini panel and widget now mark demo data, show full 5-hour reset times in English, and use Chinese time units in Chinese.
+- Fixed the last row on the Connections page being cut off and a visible seam in the page background on tall windows.
 - Quota badges, headline numbers, and main bars now describe the same usage window. Another window at 20% or less is flagged separately, including in the tray summary.
 - Out-of-date readings now say the current quota is unknown and when it was last observed, instead of claiming the quota has not run out.
 - Healthy 5-hour quota bars are no longer amber. Amber now means 20% or less remaining, and red means 10% or less.

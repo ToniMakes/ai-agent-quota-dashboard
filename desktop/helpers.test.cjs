@@ -28,6 +28,7 @@ const {
   shouldShowPanelFromLaunch,
   shouldOpenDashboardFromLaunch,
   shouldRefreshForClaudeStatusline,
+  normalizeUiLanguage,
   summarizeDesktopStatus,
   summarizeAgents
 } = require("./helpers.cjs");
@@ -64,7 +65,7 @@ describe("desktop helpers", () => {
       "Toggle Desktop Widget",
       "Refresh Now",
       "Open Dashboard",
-      "Open Diagnostics",
+      "Connections",
       "Open Settings",
       "Quit"
     ]);
@@ -80,6 +81,73 @@ describe("desktop helpers", () => {
       template.find((item) => item.label === "Refresh Now")?.accelerator,
       "CommandOrControl+Alt+R"
     );
+  });
+
+  it("localizes the tray menu and status in Chinese", () => {
+    const labels = buildTrayMenuTemplate({
+      language: "zh",
+      trayStatus: "Codex：待设置"
+    })
+      .filter((item) => item.label)
+      .map((item) => item.label);
+
+    assert.deepEqual(labels, [
+      "Codex：待设置",
+      "打开小面板",
+      "显示或隐藏桌面小组件",
+      "立即刷新",
+      "打开主面板",
+      "连接状态",
+      "打开设置",
+      "退出"
+    ]);
+
+    const nowMs = Date.parse("2026-05-02T12:00:00.000Z");
+    const options = { language: "zh", nowMs };
+    assert.equal(
+      summarizeAgents(
+        [
+          {
+            shortName: "Codex",
+            primarySnapshot: {
+              windowType: "session_5h",
+              remainingPercent: 42,
+              resetAt: "2026-05-02T14:00:00.000Z"
+            },
+            snapshots: [
+              { windowType: "weekly", status: "critical", remainingPercent: 6 }
+            ]
+          },
+          {
+            shortName: "Claude",
+            emptyState: { reason: "waiting_for_statusline_data" }
+          },
+          { shortName: "Gemini", primarySnapshot: { status: "stale" } }
+        ],
+        options
+      ),
+      "Codex：42% 2 小时后重置，每周 6% | Claude：等待数据 | Gemini：未知"
+    );
+    assert.equal(
+      summarizeDesktopStatus(
+        [],
+        {
+          ok: false,
+          checks: [
+            { displayName: "Codex", status: "fail" },
+            { displayName: "Claude Code", status: "pass" }
+          ]
+        },
+        options
+      ),
+      "数据来源：1/2 已就绪，待处理：Codex"
+    );
+  });
+
+  it("falls back to English for unknown languages", () => {
+    assert.equal(normalizeUiLanguage("zh"), "zh");
+    assert.equal(normalizeUiLanguage("fr"), "en");
+    assert.equal(normalizeUiLanguage(undefined), "en");
   });
 
   it("disables tray refresh while refresh is running", () => {
@@ -552,6 +620,26 @@ describe("desktop helpers", () => {
     );
 
     assert.equal(summary, "Codex: 42% 2h left | Claude: waiting");
+  });
+
+  it("names an exhausted weekly window in tray text", () => {
+    const nowMs = Date.parse("2026-08-09T00:00:00.000Z");
+    const weekly = {
+      windowType: "weekly",
+      remainingPercent: 0,
+      resetAt: "2026-08-12T00:00:00.000Z",
+      status: "critical"
+    };
+    const session = { windowType: "session_5h", remainingPercent: 100, status: "healthy" };
+    const agents = [
+      { shortName: "Codex", primarySnapshot: weekly, snapshots: [session, weekly] }
+    ];
+
+    assert.equal(summarizeAgents(agents, { nowMs }), "Codex: weekly 0% 3d left");
+    assert.equal(
+      summarizeAgents(agents, { nowMs, language: "zh" }),
+      "Codex：每周 0% 3 天后重置"
+    );
   });
 
   it("hides stale percentages and flags other low windows in tray text", () => {

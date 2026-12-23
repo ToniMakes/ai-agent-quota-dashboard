@@ -30,7 +30,7 @@ Screenshots use sanitized demo data. They are illustrative and may differ from t
 
 | Settings | Tray mini panel | Desktop widget |
 | --- | --- | --- |
-| ![AIQD settings and first-run setup](docs/assets/screenshots/settings-demo.png) | ![AIQD tray mini panel](docs/assets/screenshots/mini-panel-demo.png) | ![AIQD desktop widget](docs/assets/screenshots/widget-demo.png) |
+| ![AIQD settings](docs/assets/screenshots/settings-demo.png) | ![AIQD tray mini panel](docs/assets/screenshots/mini-panel-demo.png) | ![AIQD desktop widget](docs/assets/screenshots/widget-demo.png) |
 
 See [screenshot notes](docs/assets/screenshots/README.md) for image safety details.
 
@@ -49,9 +49,9 @@ The optional **Start AIQD when I sign in** installer setting is off by default. 
 
 ## Data sources and limits
 
-AIQD reads only supported, quota-related fields from local data produced by tools you already use:
+AIQD reads only supported, quota-related fields from tools you already use:
 
-- **Codex:** supported local CLI rate-limit events. A clearly labeled manual fallback is available only in developer workflows.
+- **Codex:** supported local CLI rate-limit events. Versions after v0.1.0 first ask your installed Codex CLI for current limits and reset credits, then fall back to local records if that read fails. Codex uses its existing sign-in and may contact OpenAI; AIQD does not start a conversation or use a reset credit. A clearly labeled manual fallback is available only in developer workflows.
 - **Claude Code:** rate-limit data sent to AIQD's local statusline receiver.
 - **Claude Desktop:** supported local plan-usage history, as an alternative to Claude Code.
 
@@ -60,6 +60,8 @@ Claude Desktop and Claude Code are alternative sources for the Claude card. AIQD
 ## Privacy
 
 The desktop app stores quota readings and refresh history on your device and serves its dashboard through `127.0.0.1`. It does not collect passwords or browser cookies, or upload prompts, replies, source code, or chat content. It does not simulate logins, switch accounts, bypass rate limits, or call hidden provider APIs.
+
+Versions after v0.1.0 use the network in two more cases: refreshing Codex through your installed Codex CLI, as described above, and checking GitHub Releases for updates in installed Windows builds. Update checks do not include quota readings. Downloading and installing an update each require your action.
 
 The public website is separate from the desktop app. Its feedback form sends the details and email address you choose to provide only when you submit feedback. Read the full [privacy notes](docs/privacy.md) and [security policy](SECURITY.md).
 

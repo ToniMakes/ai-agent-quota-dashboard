@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { appVersion } from "../../core/app-version.js";
 import { isRecord } from "../parse-utils.js";
 
 async function codexCommand(): Promise<string> {
@@ -59,6 +60,6 @@ export async function readLiveCodexUsage(
         finish(undefined, new Error("Codex returned an invalid usage response"));
       }
     });
-    send({ id: 1, method: "initialize", params: { clientInfo: { name: "aiqd", title: "AI Agent Quota Dashboard", version: "0.1.0" } } });
+    send({ id: 1, method: "initialize", params: { clientInfo: { name: "aiqd", title: "AI Agent Quota Dashboard", version: appVersion } } });
   });
 }

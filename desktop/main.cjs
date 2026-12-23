@@ -39,6 +39,7 @@ const {
   launchAtStartupQueryOptions,
   launchAtStartupSetOptions,
   normalizeDashboardClosePreferenceMode,
+  normalizeUiLanguage,
   parseLaunchAtStartupCliValue,
   resolveDesktopShortcuts,
   resolveWidgetBounds: resolveSavedWidgetBounds,
@@ -83,7 +84,8 @@ let backendStderrTail = "";
 let baseUrl;
 let desktopStatePath;
 let tray;
-let trayStatus = "Starting";
+let describeTrayStatus = () => desktopText("Starting", "正在启动");
+let currentUiLanguage;
 let trayStatusTimer;
 let desktopShortcuts = {};
 let panelWindow;
@@ -414,6 +416,10 @@ function registerIpc() {
     setFirstRunOnboardingPreferences(preferences)
   );
 
+  ipcMain.handle("ui-language:set", (_event, language) =>
+    setUiLanguage(language)
+  );
+
   ipcMain.handle("toggle-widget", () => {
     toggleWidgetWindow();
   });
@@ -455,12 +461,15 @@ async function updateTrayStatus() {
     const readinessPayload = await getJson(`${baseUrl}/api/trial-readiness`).catch(
       () => undefined
     );
-    trayStatus = summarizeDesktopStatus(
-      payload.agents ?? [],
-      readinessPayload?.readiness
-    );
+    describeTrayStatus = () =>
+      summarizeDesktopStatus(
+        payload.agents ?? [],
+        readinessPayload?.readiness,
+        { language: uiLanguage() }
+      );
   } catch {
-    trayStatus = "Local service unavailable";
+    describeTrayStatus = () =>
+      desktopText("Local service unavailable", "本地服务不可用");
   }
 
   applyTrayStatus();
@@ -502,13 +511,13 @@ async function refreshTrayNow() {
   }
 
   isTrayRefreshing = true;
-  trayStatus = "Refreshing";
+  describeTrayStatus = () => desktopText("Refreshing", "正在刷新");
   applyTrayStatus();
 
   try {
     await postJson(`${baseUrl}/api/refresh`);
   } catch {
-    trayStatus = "Refresh failed";
+    describeTrayStatus = () => desktopText("Refresh failed", "刷新失败");
     applyTrayStatus();
   } finally {
     isTrayRefreshing = false;
@@ -521,7 +530,7 @@ function applyTrayStatus() {
     return;
   }
 
-  tray.setToolTip(`AI Agent Quota\n${trayStatus}`);
+  tray.setToolTip(`AI Agent Quota\n${describeTrayStatus()}`);
   updateTrayMenu();
 }
 
@@ -542,8 +551,9 @@ function updateTrayMenu() {
           toggleWidgetWindow
         },
         isRefreshing: isTrayRefreshing,
+        language: uiLanguage(),
         shortcuts: desktopShortcuts,
-        trayStatus
+        trayStatus: describeTrayStatus()
       })]
     )
   );
@@ -1078,7 +1088,25 @@ function normalizeFirstRunOnboardingPreferences(input) {
 }
 
 function desktopText(en, zh) {
-  return app.getLocale().toLowerCase().startsWith("zh") ? zh : en;
+  return uiLanguage() === "zh" ? zh : en;
+}
+
+// The renderer owns the language choice; the last reported value is kept so the
+// tray is already correct before any window has loaded.
+function uiLanguage() {
+  currentUiLanguage ??= normalizeUiLanguage(readDesktopState().language);
+  return currentUiLanguage;
+}
+
+function setUiLanguage(value) {
+  if ((value !== "en" && value !== "zh") || value === uiLanguage()) {
+    return uiLanguage();
+  }
+
+  currentUiLanguage = value;
+  writeDesktopState({ ...readDesktopState(), language: value });
+  applyTrayStatus();
+  return currentUiLanguage;
 }
 
 function createTrayIcon() {

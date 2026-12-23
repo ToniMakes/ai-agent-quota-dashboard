@@ -152,12 +152,39 @@ function primaryWindowRank(snapshot: QuotaSnapshot): number {
   return index === -1 ? primaryWindowOrder.length : index;
 }
 
-// The headline number and its status always describe this one window: 5-hour,
-// then weekly. Any other window falls back to the most constrained one.
+// An exhausted 5-hour or weekly window blocks use no matter what the other one
+// has left. Other window types, such as credits, do not necessarily block it.
+function isBlockingWindow(snapshot: QuotaSnapshot, now: Date): boolean {
+  return (
+    primaryWindowOrder.includes(snapshot.windowType) &&
+    resolveQuotaStatus(snapshot, now) === "critical" &&
+    (snapshot.remainingPercent ?? 100) <= 0
+  );
+}
+
+// When both are exhausted, the one that resets last decides when use can
+// resume. Without both reset times, prefer the longer window.
+function compareBlockingWindows(left: QuotaSnapshot, right: QuotaSnapshot): number {
+  const resetDelta =
+    Date.parse(right.resetAt ?? "") - Date.parse(left.resetAt ?? "");
+  return resetDelta || primaryWindowRank(right) - primaryWindowRank(left);
+}
+
+// The headline number and its status always describe this one window: an
+// exhausted window first, then 5-hour, then weekly. Any other window falls back
+// to the most constrained one.
 export function choosePrimarySnapshot<TSnapshot extends QuotaSnapshot>(
   snapshots: TSnapshot[],
   now = new Date()
 ): TSnapshot | undefined {
+  const blocking = snapshots
+    .filter((snapshot) => isBlockingWindow(snapshot, now))
+    .sort(compareBlockingWindows)[0];
+
+  if (blocking) {
+    return blocking;
+  }
+
   return [...snapshots].sort((left, right) => {
     const windowDelta = primaryWindowRank(left) - primaryWindowRank(right);
 
