@@ -12,6 +12,9 @@
 
 ## For developers and maintainers
 
+- [Product requirements](../PRD.md) (Chinese)
+- [Design specification](../DESIGN.md) (Chinese)
+- [Current tasks](../TODO.md) (Chinese)
 - [Architecture](architecture.md)
 - [Data sources](data-sources.md)
 - [Dependency and supply-chain notes](dependencies.md)

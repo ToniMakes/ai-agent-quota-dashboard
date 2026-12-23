@@ -6,6 +6,14 @@ This project follows semantic versioning loosely while it is pre-1.0: minor vers
 
 ## [Unreleased]
 
+- Quota badges, headline numbers, and main bars now describe the same usage window. Another window at 20% or less is flagged separately, including in the tray summary.
+- Out-of-date readings now say the current quota is unknown and when it was last observed, instead of claiming the quota has not run out.
+- Healthy 5-hour quota bars are no longer amber. Amber now means 20% or less remaining, and red means 10% or less.
+- Fixed quota bars always appearing full in the dashboard, mini panel, and widget. Their width now matches the displayed percentage.
+- Added in-app updates for installed Windows builds. AIQD checks GitHub Releases automatically; downloading and installing require user action.
+- Added current Codex limits and reset-credit counts through the installed Codex CLI, with local records as fallback.
+- Upgrades now preserve the launch-at-sign-in preference.
+- Fixed custom reset-credit reminder days and clarified when the available credit count is unknown.
 - Added optional one-time desktop notifications for exhausted quota windows with a future, source-reported reset time. Reminders are saved in desktop state and delivered by the tray app when the reported time arrives.
 - Fixed Claude Desktop quota snapshots incorrectly inventing 5-hour and weekly reset times from the observation timestamp. Claude Desktop now shows no reset time unless a supported source reports one.
 

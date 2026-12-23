@@ -1,6 +1,8 @@
 # Product and Technical Brief
 
-Last updated: 2026-09-16
+Last updated: 2026-12-23
+
+This is a public summary. The [PRD](../PRD.md) is the source of truth for scope and product rules.
 
 AI Agent Quota Dashboard, or AIQD, is a local-first desktop dashboard for viewing quota windows reported by AI coding tools. It focuses on remaining quota, reported reset timing, freshness, and source confidence. It is a monitoring tool, not an account manager or an authentication client.
 
@@ -31,12 +33,12 @@ The application does not monitor browser-only use of products such as `claude.ai
 
 ## Privacy and security boundary
 
-AIQD is designed to keep quota data on the user's computer:
+AIQD is local-first by default. Features may use an official tool or the network when local data is not enough, with disclosure in the privacy notes:
 
 - The local service binds to loopback, normally `127.0.0.1`
 - Normalized quota snapshots and refresh history are stored in local SQLite
 - The app does not read browser cookies, passwords, prompts, responses, source code, or chat content
-- The app does not simulate login, switch accounts, bypass limits, or call hidden provider APIs
+- The app does not simulate login, switch accounts, or bypass limits
 - Public exports omit local source references and account identifiers
 - The website is a static product page and does not receive quota data from the desktop app
 
@@ -64,4 +66,4 @@ The published installer may lag behind fixes that have landed on `main`. Always 
 
 ## Deferred scope
 
-The project intentionally defers additional providers, cloud sync, team management, browser automation, account switching, and guaranteed provider-wide usage reporting. These features require reliable data sources and must preserve the local-first privacy boundary before they are considered.
+The project intentionally defers additional providers, cloud sync, team management, browser automation, account switching, and guaranteed provider-wide usage reporting. These features require reliable data sources and must follow the data rules in the PRD before they are considered.

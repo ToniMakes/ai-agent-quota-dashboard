@@ -1,55 +1,145 @@
 # Architecture
 
-The v0.1 architecture is intentionally small:
+Last updated: 2026-12-23
+
+This document describes the current code. Rules marked **Target** are agreed but not implemented; see [TODO](../TODO.md). Product rules live in the [PRD](../PRD.md).
+
+## Overview
 
 ```text
-Local Agent Scanner
-  -> Provider Adapters
-  -> Normalizer
-  -> SQLite Snapshot Store
-  -> Local API
-  -> Web Dashboard / Desktop Mini Surfaces
+Local files / official local CLI
+  -> adapters/   discover, read, normalize
+  -> core/       refresh, status, freshness, events
+  -> storage/    SQLite
+  -> server/     loopback HTTP API and static files
+  -> web/        dashboard, mini panel, widget
+
+desktop/  starts the backend and owns windows, tray, notifications, and updates
+cli/      exposes the same core through commands
 ```
 
-## Boundaries
+The backend is TypeScript compiled to `dist/`. The frontend is plain JavaScript modules with no build step. Electron is the desktop shell.
 
-- `adapters/` discover and parse one provider's local or official sources.
-- `core/` owns product concepts such as quota windows, confidence, staleness, and forecast primitives.
-- `storage/` persists normalized snapshots and events.
-- `server/` exposes localhost-only JSON APIs and serves static dashboard files.
-- `web/` renders the dashboard from API responses only.
-- `desktop/` starts the same local backend and hosts tray/widget windows.
+## Directory responsibilities
 
-## Data Flow
+| Path | Owns | Must not |
+|---|---|---|
+| `src/adapters/` | One provider per directory: discovery, parsing, normalization | Persist data or contain UI copy |
+| `src/adapters/provider-manifest.ts` | The provider list used by the registry and configuration | - |
+| `src/core/` | Shared types, refresh orchestration, status, freshness, reset events, export | Read provider files directly |
+| `src/storage/` | SQLite schema, migrations, queries | Decide product status |
+| `src/server/` | Loopback API, static files, security headers | Contain provider parsing |
+| `src/setup/` | Source connection checks and user-started setup | Change external settings without a user action |
+| `src/config/` | Paths, user configuration, shared policy | - |
+| `src/cli/` | Command-line entry points | Duplicate core rules |
+| `web/` | Rendering and interaction, using the API and desktop bridge | Read provider data directly |
+| `desktop/` | Electron lifecycle, windows, tray, notifications, startup, updates | Parse provider data |
 
-1. An adapter scans allowed local paths or official outputs.
-2. It emits normalized `QuotaSnapshot`, `UsageEvent`, and `DoctorCheck` records.
-3. SQLite stores aggregate snapshots and events.
-4. Reset event detection compares a new snapshot with the previous snapshot for the same provider, agent, and window.
-5. The dashboard and mini surfaces read `/api/agents`, `/api/quota`, `/api/doctor`, `/api/trial-readiness`, `/api/reset-events`, `/api/setup/codex-snapshot`, and `/api/setup/claude-statusline`.
+## Data flow
 
-Candidate file scanning is deliberately narrow. Adapters look for files whose names indicate quota, status, statusline, limits data, or known Codex `rollout-*.jsonl` session logs. Ordinary prompt/response transcript text is not parsed; Codex session logs are used only for structured `rate_limits` fields backed by sanitized fixtures and privacy review.
+1. The backend refreshes at startup. After that, a refresh runs when the user, desktop shell, or first-data watcher requests one. Concurrent requests share one scan.
+2. Each adapter returns normalized snapshots, reset credits, and source checks. One adapter failing does not stop the others.
+3. Storage saves snapshots and records a reset event when a window changes materially.
+4. The service exposes only windows listed in the adapter manifest.
+5. The mini surfaces re-read stored API data every 15 seconds and the tray every 30 seconds. Re-reading is not the same as scanning sources.
 
-The local API exposes only windows listed in each adapter manifest. This keeps unsupported or unconfirmed buckets, such as Codex monthly rows inferred from local records, out of the dashboard, mini panel, exports, and reset timeline until the adapter declares them supported.
+### Codex live read
 
-Reset times are treated as current observations. The product should say "currently reported reset" rather than claiming a reset is guaranteed to happen at that time.
+Development builds after v0.1.0 start the installed Codex CLI in app-server mode on each non-demo refresh and request `account/rateLimits/read`. It starts no thread or inference. The process is stopped after the response or after 10 seconds. Codex uses its own sign-in and may contact OpenAI. If the read fails, AIQD uses local records.
 
-Setup APIs are read-only unless exposed through an explicit CLI command or an explicit app-owned save action. The browser UI may show commands and paths, and the Codex fallback form may write AIQD's own snapshot file, but it should not silently edit external tool configuration.
+### Data source policy
 
-The desktop shell does not parse provider files directly; it starts the local service, loads static pages, exposes minimal window controls to those pages, and runs as a single tray instance. It also stores user-enabled quota reset reminders in desktop state and checks them while the tray app runs. When a reminder reaches its reported reset time, the shell removes it before showing a native notification so it is delivered at most once. Reminders use only a source-reported reset time and do not confirm that the provider has already replenished the quota.
+Local-first is the default, not a hard constraint. New sources follow the order and disclosure rules in the [PRD](../PRD.md).
 
-## Adapter Contract
+## Data model
 
-Adapters must not persist raw prompt, response, source code, or chat content.
+| Table | Content | Lifecycle |
+|---|---|---|
+| `quota_snapshots` | Remaining or used values, window, reset, observation time, source | Appended; no retention limit |
+| `reset_events` | Observed reset or replenishment changes | Appended; no retention limit |
+| `refresh_runs` | Result and errors of each scan | Appended; no retention limit |
+| `codex_reset_credits` | Currently available Codex reset credits | Replaced on refresh |
+| `doctor_checks` | Latest source checks | Replaced on refresh |
+| `usage_events` | Reserved; current adapters emit no records | Unused |
+| `schema_migrations` | Applied schema versions | Appended |
 
-An adapter may return no snapshots. That is a valid result when reliable quota data is unavailable.
+Types are defined in `src/core/types.ts`. Adding a field requires checking the type, storage, export sanitization, and tests.
 
-## v0.1 Agents
+## Status and freshness
 
-- Codex: 5-hour and weekly quota windows only
-- Claude Code: 5-hour and weekly statusline quota first
-- Claude Desktop: 5-hour and weekly local plan usage history, an alternative to Claude Code so the CLI is not required
+`src/core/quota-state.ts` resolves one snapshot in this order:
 
-Claude Code and Claude Desktop are independent adapters that both report as provider `anthropic`. Real-data readiness groups checks by provider and passes a group when any one agent in it is fresh, so Claude Code and Claude Desktop act as alternatives rather than both being mandatory.
+```text
+no snapshot -> unknown
+source stale / expired / too old -> stale
+no percentage -> unknown
+remaining <= 10% -> critical
+remaining <= 20% -> warning
+otherwise -> healthy
+```
 
-Additional agents should be added only when their data can be obtained legally, reliably, and transparently.
+Current freshness limits:
+
+| Source | Limit | Defined in |
+|---|---|---|
+| Codex 5-hour window | 15 minutes | `core/quota-state.ts` |
+| Claude Desktop | 40 minutes | its parser |
+| Claude Code | 5 hours or reported reset, whichever comes first | `config/policy.ts` |
+| Codex weekly window | No general age limit | - |
+
+**Target**
+
+- All freshness limits live in `src/config/policy.ts`.
+
+Each snapshot returned by the API carries its own `status`. The primary window is 5-hour, then weekly, then the most constrained remaining window. The agent status, headline number, badge, and main meter all describe that window. Other windows in `warning` or `critical` are flagged separately.
+
+`web/shared.js` repeats only the window order, because the merged Claude card can combine windows from two agents. It also marks a reading stale if it expires after loading.
+
+## Storage locations
+
+| Data | Location |
+|---|---|
+| SQLite database | `~/.ai-agent-quota-dashboard/quota.db` |
+| Scan paths | `~/.ai-agent-quota-dashboard/config.json` |
+| Claude Code readings | `~/.ai-agent-quota-dashboard/claude-code/` |
+| Codex manual fallback | `~/.ai-agent-quota-dashboard/codex/` |
+| Onboarding, close behavior, reset reminders, widget position | `desktop-state.json` in Electron user data |
+| Language and reset-credit reminder preferences | Browser `localStorage` |
+| Launch at sign-in | Windows current-user Run entry |
+
+Onboarding also falls back to `localStorage` outside the desktop app.
+
+**Target:** desktop preferences use `desktop-state.json` through the preload bridge. `localStorage` remains only the browser-mode fallback. Migration must preserve existing choices.
+
+## API and security
+
+- The service binds to `127.0.0.1` by default and uses relative `/api/` routes.
+- Public responses omit account identifiers and raw source paths.
+- The Content Security Policy blocks inline scripts and styles. Set dynamic styles through the DOM API; do not relax the policy.
+- Escape dynamic text before using `innerHTML`.
+- The renderer reaches Electron only through named methods in `desktop/preload.cjs`.
+- Updates are checked automatically in installed builds, but download and installation require user actions.
+
+## Adapter contract
+
+- Never persist prompts, responses, source code, chat content, or credentials.
+- Returning no snapshot is valid when no reliable value exists.
+- Preserve the source and its observation time. Do not invent reset times.
+- Parser changes require a sanitized fixture and a test.
+- Claude Code and Claude Desktop are independent adapters but alternative sources for one Claude card.
+
+## Frontend direction
+
+`web/app.js` currently combines state, requests, rendering, setup, and settings. **Target** boundaries:
+
+```text
+web/app.js        startup and event wiring
+web/api.js        requests
+web/state.js      shared page state
+web/i18n.js       English and Chinese strings
+web/views/        dashboard, connections, settings, onboarding
+web/components/   quota card, meter, badge, settings row
+web/shared.js     rules shared by all surfaces
+```
+
+Extract one area at a time while working on it. Keep behavior unchanged during extraction, avoid adding a framework, and place new features outside `app.js`.

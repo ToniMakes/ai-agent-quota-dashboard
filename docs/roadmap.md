@@ -1,10 +1,10 @@
 # Roadmap
 
-Last updated: 2026-09-12
+Last updated: 2026-12-23
 
 ## Current Milestone: Signed Follow-Up Release
 
-`v0.1.0` shipped 2026-08-25 as an installer-first desktop preview, unsigned while SignPath Foundation review is pending. The current milestone is closing the gaps that block the next, signed release: a true clean-machine trial and a signed installer.
+`v0.1.0` shipped 2026-09-16 as an installer-first desktop preview, unsigned while SignPath Foundation review is pending. The current milestone is closing the gaps that block the next, signed release: a true clean-machine trial and a signed installer.
 
 ### Done
 
@@ -47,7 +47,7 @@ See [Release Checklist](release-checklist.md) for the step-by-step work plan.
 
 ## v0.2
 
-- Installer polish: update-channel decision and any missing platform packaging gaps
+- Installer polish: verify in-app updates on real installed builds and close any missing platform packaging gaps
 - Settings-controlled automatic refresh interval presets: manual, 15 seconds, 30 seconds, 1 minute, 5 minutes, and 15 minutes; label this as local refresh cadence because actual quota observation depends on Codex or Claude Code producing new data
 - Settings safety reset: a `Restore default settings` action for AIQD-owned preferences only, such as language, refresh cadence, shortcut overrides, launch-at-login preference, and remembered window/widget positions
 - Separate advanced actions for destructive or external changes, such as clearing local quota history or disconnecting Claude Code data capture; these must require explicit confirmation and must not be bundled into the normal defaults reset
