@@ -23,6 +23,8 @@ const http = require("node:http");
 const net = require("node:net");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
+const { createUpdateController } = require("./updates.cjs");
+let updateController;
 const {
   buildDashboardClosePreferenceStatus,
   buildSmokeBackendEnv,
@@ -225,6 +227,7 @@ async function startDesktopApp() {
   }
 
   registerIpc();
+  setupUpdates();
   desktopShortcuts = resolveDesktopShortcuts(process.env);
   createTray();
   createPanelWindow();
@@ -272,6 +275,7 @@ function reportStartupFailure(error) {
 
 function shutdownDesktopRuntime() {
   isQuitting = true;
+  updateController?.dispose();
 
   if (trayStatusTimer) {
     clearInterval(trayStatusTimer);
@@ -524,7 +528,7 @@ function applyTrayStatus() {
 function updateTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate(
-      buildTrayMenuTemplate({
+      [{ label: desktopText("Software updates…", "软件更新…"), click: () => openDashboardWindow("settings") }, ...buildTrayMenuTemplate({
         actions: {
           openDashboardWindow,
           openDoctorWindow: () => openDashboardWindow("doctor"),
@@ -540,9 +544,39 @@ function updateTrayMenu() {
         isRefreshing: isTrayRefreshing,
         shortcuts: desktopShortcuts,
         trayStatus
-      })
+      })]
     )
   );
+}
+
+function setupUpdates() {
+  const supported = app.isPackaged && process.platform === "win32";
+  updateController = createUpdateController({
+    updater: supported ? require("electron-updater").autoUpdater : undefined,
+    version: app.getVersion(),
+    supported,
+    onAvailable: (version) => {
+      if (!Notification.isSupported()) return;
+      const notification = new Notification({
+        title: desktopText("AIQD update available", "AIQD 有新版本"),
+        body: desktopText(`Version ${version} is ready to download. Click to update.`, `版本 ${version} 已发布，点击查看并更新。`)
+      });
+      notification.on("click", () => openDashboardWindow("settings"));
+      notification.show();
+    }
+  });
+  for (const [channel, action] of Object.entries({
+    "updates:get": "getState", "updates:check": "check",
+    "updates:download": "download", "updates:install": "install"
+  })) {
+    ipcMain.handle(channel, (event) => {
+      if (!event.senderFrame || new URL(event.senderFrame.url).origin !== baseUrl) {
+        throw new Error("Untrusted update request");
+      }
+      return updateController[action]();
+    });
+  }
+  updateController.start();
 }
 
 function registerGlobalShortcuts(shortcuts) {

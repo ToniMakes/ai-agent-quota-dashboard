@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI Agent Quota</title>
-    <link rel="stylesheet" href="/styles.css?v=20261008-motion" />
+    <link rel="stylesheet" href="/styles.css?v=20261223-status" />
   </head>
   <body>
     <main class="shell">
@@ -135,6 +135,7 @@
       </section>
 
       <section id="settings-view" class="view">
+        <section id="software-updates" class="panel" hidden aria-live="polite"></section>
         <div class="view-heading">
           <h2 data-i18n-en="Settings" data-i18n-zh="设置">Settings</h2>
           <p
@@ -247,6 +248,7 @@
 
     <div id="first-run-onboarding-root" class="modal-root" hidden></div>
 
-    <script src="/app.js?v=20261008-motion" type="module"></script>
+    <script src="/app.js?v=20261223-status" type="module"></script>
+    <script src="/updates.js" type="module"></script>
   </body>
 </html>

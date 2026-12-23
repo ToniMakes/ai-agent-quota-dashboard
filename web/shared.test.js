@@ -87,7 +87,7 @@ describe("createI18n", () => {
     const { sourceLabel } = createI18n(() => "en");
 
     assert.equal(sourceLabel("official_cli"), "Official CLI");
-    assert.equal(sourceLabel("local_quota_snapshot"), "Local snapshot");
+    assert.equal(sourceLabel("local_quota_snapshot"), "Local app data");
     assert.equal(sourceLabel("something_new"), "something_new");
   });
 
@@ -427,8 +427,8 @@ describe("staleReasonLabel", () => {
   it("resolves the same English source string to the same Chinese wording regardless of caller", () => {
     const snapshot = { stale: true };
 
-    assert.equal(staleReasonLabel(snapshot, tx), "marked stale by source");
-    assert.equal(staleReasonLabel(snapshot, txZh), "额度来源标记为过期");
+    assert.equal(staleReasonLabel(snapshot, tx), "marked as out of date by the source");
+    assert.equal(staleReasonLabel(snapshot, txZh), "数据来源标记为较旧");
   });
 });
 

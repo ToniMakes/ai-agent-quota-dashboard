@@ -1,6 +1,6 @@
 {
   "name": "ai-agent-quota-dashboard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local-first quota dashboard for AI coding agents.",
   "type": "module",
   "main": "desktop/main.cjs",
@@ -56,6 +56,13 @@
   ],
   "license": "MIT",
   "build": {
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ToniMakes",
+        "repo": "ai-agent-quota-dashboard"
+      }
+    ],
     "appId": "com.istoniliu.ai-agent-quota-dashboard",
     "productName": "AI Agent Quota Dashboard",
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
@@ -102,5 +109,8 @@
     "electron-builder": "^26.15.3",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.12"
   }
 }

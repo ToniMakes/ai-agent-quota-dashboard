@@ -1,12 +1,34 @@
 # Distribution and Startup
 
-Last updated: 2026-09-16
+Last updated: 2026-12-23
 
 ## Current Release Shape
 
 The v0.1.0 preview target is installer-first. Normal users should download a packaged desktop installer, run it, and open AIQD from the desktop or Start menu entry. Source mode remains a developer fallback, not the primary public path.
 
 ## Release automation
+
+### In-app updates
+
+Windows NSIS builds include `electron-updater`, using the public
+`ToniMakes/ai-agent-quota-dashboard` GitHub Releases feed. Installed builds check
+15 seconds after startup and every six hours. A system notification opens
+Settings; the Software updates section also offers manual checks, download
+progress, retry, and Restart and install. Downloads and restarts require user
+actions. Source mode and smoke tests do not contact the update feed.
+
+Every update release must publish the installer, its `.blockmap`, and `latest.yml`
+from the same build. The tag release workflow uploads these together with the
+SHA256 sidecar. Never replace the installer after generating `latest.yml`:
+signing changes its bytes, so signed releases must regenerate update metadata
+from the signed artifact before publishing. No client GitHub token is needed.
+
+Existing v0.1.0 installations do not contain an updater. Users must manually
+install the first release containing this feature once. Subsequent versions can
+update in-app. Keep the existing app ID and installation identity so preferences
+and local data survive upgrades. Validate a real installed older-to-newer build
+upgrade before announcing automatic updates; unpacked smoke tests cannot verify
+NSIS replacement and relaunch.
 
 Windows releases run only when a maintainer pushes a version tag such as
 `v0.1.0`. The workflow checks that the tag matches `package.json`, runs the

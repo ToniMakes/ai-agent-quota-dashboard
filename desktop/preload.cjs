@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("aiqdDesktop", {
+  getUpdateState: () => ipcRenderer.invoke("updates:get"),
+  checkForUpdates: () => ipcRenderer.invoke("updates:check"),
+  downloadUpdate: () => ipcRenderer.invoke("updates:download"),
+  installUpdate: () => ipcRenderer.invoke("updates:install"),
   getDashboardClosePreference: () =>
     ipcRenderer.invoke("dashboard-close-preference:get"),
   getFirstRunOnboarding: () => ipcRenderer.invoke("first-run-onboarding:get"),

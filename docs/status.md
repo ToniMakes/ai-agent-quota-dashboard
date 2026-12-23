@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-10-14
+Last updated: 2026-12-23
 
 AI Agent Quota Dashboard is currently published as a v0.1.0 Windows x64 desktop preview. The installer is the recommended path for most users; developers can also run the project from source. The downloadable release may not include changes that have landed on the development branch.
 
@@ -35,7 +35,7 @@ The v0.1.0 installer is unsigned. Check the release page for the SHA256 and sign
 - Claude Desktop usage history may not provide a reset time.
 - Claude Code may need to produce a new statusline reading before its data appears or becomes current.
 - Supported local file formats can change when provider apps or CLIs update.
-- The preview has no automatic update channel.
+- The published v0.1.0 installer has no in-app updater. Development builds add automatic update checks; the first release with the updater must be installed manually.
 - The published v0.1.0 installer predates scheduled system reminders; use a newer desktop build for this feature.
 
 For installation and startup behavior, see [Distribution and Startup](distribution.md). For a local data setup walkthrough, see [Local data trial](real-data-trial.md).

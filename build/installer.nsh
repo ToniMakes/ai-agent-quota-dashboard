@@ -4,9 +4,13 @@
 
 Var launchAtLoginCheckbox
 Var launchAtLoginWanted
+Var launchAtLoginBeforeUpgrade
 
 !macro customInit
   StrCpy $launchAtLoginWanted ${BST_UNCHECKED}
+  ; Older uninstallers remove this entry even during upgrades. Remember the
+  ; preference before invoking them, then re-register the new executable.
+  ReadRegStr $launchAtLoginBeforeUpgrade HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AI Agent Quota Dashboard"
 
   ${GetParameters} $R0
 
@@ -54,6 +58,7 @@ Function aiqdStartupPageCreate
   Pop $launchAtLoginCheckbox
 
   ${If} $launchAtLoginWanted == ${BST_CHECKED}
+  ${OrIf} $launchAtLoginBeforeUpgrade != ""
     ${NSD_Check} $launchAtLoginCheckbox
   ${Else}
     ${NSD_Uncheck} $launchAtLoginCheckbox
@@ -75,6 +80,7 @@ FunctionEnd
 !endif
 
 !macro customUnInstall
+  ${IfNot} ${isUpdated}
   RMDir /r "$APPDATA\AI Agent Quota"
 
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AI Agent Quota Dashboard"
@@ -90,4 +96,5 @@ FunctionEnd
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "AI Agent Quota Dashboard"
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "com.isToniLiu.ai-agent-quota-dashboard"
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "com.istoniliu.ai-agent-quota-dashboard"
+  ${EndIf}
 !macroend
