@@ -18,6 +18,10 @@ import {
   type ClaudeCliStatus,
   type ClaudeInstallMethod
 } from "./claude-cli-environment.js";
+import {
+  inspectClaudeStatuslineShim,
+  type ClaudeStatuslineShimIssue
+} from "./claude-statusline-shim.js";
 import type { ReadinessResolution, SetupCheck } from "./setup-status-kit.js";
 import { secondsSince } from "./time-utils.js";
 
@@ -49,6 +53,8 @@ export type ClaudeStatuslineSetupStatus = {
   statusLineManagedByApp: boolean;
   shimPath: string;
   shimExists: boolean;
+  shimIssue?: ClaudeStatuslineShimIssue;
+  shimMissingPath?: string;
   latestPath: string;
   latestExists: boolean;
   latestObservedAt?: string;
@@ -156,6 +162,16 @@ export async function getClaudeStatuslineSetupStatus(
     ]
   };
 
+  const shimInspection = await inspectClaudeStatuslineShim(shimPath);
+
+  if (shimInspection.issue) {
+    status.shimIssue = shimInspection.issue;
+  }
+
+  if (shimInspection.missingPath) {
+    status.shimMissingPath = shimInspection.missingPath;
+  }
+
   if (statusLineCommand) {
     status.statusLineCommand = statusLineCommand;
   }
@@ -245,7 +261,15 @@ function resolveReadiness(input: {
     return {
       readiness: "needs_setup",
       readinessLabel: "Setup required",
-      nextAction: input.status.writeCommand
+      nextAction: setupWriteCommand(input.status)
+    };
+  }
+
+  if (input.status.shimIssue) {
+    return {
+      readiness: "needs_setup",
+      readinessLabel: "Claude Code connection needs repair",
+      nextAction: setupWriteCommand(input.status)
     };
   }
 
@@ -276,6 +300,13 @@ function resolveReadiness(input: {
     readinessLabel: "Ready for real Claude Code quota data",
     nextAction: "Refresh the dashboard to load the latest statusline quota."
   };
+}
+
+// AIQD's own entry in Claude settings can only be replaced with --force.
+function setupWriteCommand(status: ClaudeStatuslineSetupStatus): string {
+  return status.statusLineManagedByApp
+    ? status.forceWriteCommand
+    : status.writeCommand;
 }
 
 function buildSetupChecks(input: {
@@ -397,6 +428,20 @@ function buildStatusLineCommandCheck(
 function buildShimCheck(
   status: ClaudeStatuslineSetupStatus
 ): ClaudeStatuslineSetupCheck {
+  if (status.shimIssue) {
+    return {
+      id: "shim",
+      label: "AIQD shim",
+      status: "warn",
+      message:
+        status.shimIssue === "target_missing"
+          ? "Shim points to a file that no longer exists"
+          : "Shim cannot start the AIQD receiver",
+      detail: status.shimMissingPath ?? status.shimPath,
+      action: setupWriteCommand(status)
+    };
+  }
+
   if (status.shimExists) {
     return {
       id: "shim",

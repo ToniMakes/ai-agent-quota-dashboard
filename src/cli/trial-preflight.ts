@@ -44,7 +44,11 @@ export function formatTrialPreflightReport(input: TrialPreflightInput): string {
 
     if (input.claudeStatus?.readiness === "needs_setup") {
       commands.add("npm run claude:self-test");
-      commands.add(input.claudeStatus.writeCommand);
+      commands.add(
+        input.claudeStatus.statusLineManagedByApp
+          ? input.claudeStatus.forceWriteCommand
+          : input.claudeStatus.writeCommand
+      );
     }
 
     lines.push("", "Next useful commands:");

@@ -120,6 +120,8 @@ The statusline sink stores sanitized records in:
 
 Only `rate_limits` fields are persisted. Session IDs, transcript paths, workspace paths, prompts, responses, and source code are not copied into these files.
 
+The script that Claude Code calls (`claude-statusline.ps1` or `.sh`) stores absolute paths to the runtime and to AIQD. `src/setup/claude-statusline-shim.ts` builds and checks it. If either path no longer exists, or a script from an older installed version cannot run the packaged app as Node.js, AIQD reports that the connection needs repair. The user starts the repair from Settings; AIQD does not rewrite the script on its own.
+
 The dashboard treats the latest statusline snapshot as fresh for real-time setup checks only when it was observed recently. Older snapshots are still useful diagnostics, but they are labeled as needing attention because the 5-hour Claude Code window may have moved on.
 
 ## Codex

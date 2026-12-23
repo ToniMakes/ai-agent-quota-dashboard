@@ -13,9 +13,8 @@ describe("claude statusline setup", () => {
 
     try {
       const settingsPath = join(directory, ".claude", "settings.json");
-      const appDataDir = join(directory, ".aiqd");
       const result = await setupClaudeStatusline({
-        appDataDir,
+        shimPath: join(directory, ".aiqd", "claude-statusline.ps1"),
         argv: [],
         entryPointUrl: pathToFileURL(join(directory, "dist", "index.js")).href,
         settingsPath
@@ -43,13 +42,45 @@ describe("claude statusline setup", () => {
     }
   });
 
+  it("writes to the same configured paths that the status check reads", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "aiqd-setup-"));
+    const names = ["AIQD_CLAUDE_SETTINGS_PATH", "AIQD_CLAUDE_STATUSLINE_SHIM_PATH"];
+    const previous = names.map((name) => process.env[name]);
+    const settingsPath = join(directory, "settings.json");
+    const shimPath = join(directory, "shim", "claude-statusline.ps1");
+
+    try {
+      process.env.AIQD_CLAUDE_SETTINGS_PATH = settingsPath;
+      process.env.AIQD_CLAUDE_STATUSLINE_SHIM_PATH = shimPath;
+      const result = await setupClaudeStatusline({
+        // Without --write, a regression here cannot touch real settings.
+        argv: [],
+        entryPointUrl: pathToFileURL(join(directory, "dist", "index.js")).href
+      });
+
+      assert.equal(result.settingsPath, settingsPath);
+      assert.equal(result.shimPath, shimPath);
+      assert.equal(existsSync(shimPath), true);
+    } finally {
+      names.forEach((name, index) => {
+        const value = previous[index];
+        if (value === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = value;
+        }
+      });
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+
   it("writes Claude settings when explicitly requested", async () => {
     const directory = await mkdtemp(join(tmpdir(), "aiqd-setup-"));
 
     try {
       const settingsPath = join(directory, ".claude", "settings.json");
       const result = await setupClaudeStatusline({
-        appDataDir: join(directory, ".aiqd"),
+        shimPath: join(directory, ".aiqd", "claude-statusline.ps1"),
         argv: ["--write"],
         entryPointUrl: pathToFileURL(join(directory, "dist", "index.js")).href,
         settingsPath

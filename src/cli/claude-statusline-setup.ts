@@ -1,15 +1,18 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { homedir, platform } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultAppDataDir } from "../config/paths.js";
+import {
+  defaultClaudeSettingsPath,
+  defaultClaudeStatuslineShimPath
+} from "../config/paths.js";
+import { buildClaudeStatuslineShim } from "../setup/claude-statusline-shim.js";
 
 export type ClaudeStatuslineSetupOptions = {
-  appDataDir?: string;
   argv: string[];
   entryPointUrl: string;
   settingsPath?: string;
+  shimPath?: string;
 };
 
 export type ClaudeStatuslineSetupResult = {
@@ -26,10 +29,12 @@ export async function setupClaudeStatusline(
 ): Promise<ClaudeStatuslineSetupResult> {
   const writeSettings = options.argv.includes("--write");
   const force = options.argv.includes("--force");
-  const settingsPath =
-    options.settingsPath ?? join(homedir(), ".claude", "settings.json");
+  const settingsPath = options.settingsPath ?? defaultClaudeSettingsPath();
   const entryPoint = resolveRunnableEntryPoint(options.entryPointUrl);
-  const shim = buildShim(entryPoint, options.appDataDir ?? defaultAppDataDir());
+  const shim = buildClaudeStatuslineShim({
+    entryPoint,
+    shimPath: options.shimPath ?? defaultClaudeStatuslineShimPath()
+  });
 
   await writeShim(shim.path, shim.content);
 
@@ -112,47 +117,6 @@ function resolveRunnableEntryPoint(entryPointUrl: string): string {
   return entryPoint;
 }
 
-function buildShim(entryPoint: string, appDataDir: string): {
-  command: string;
-  content: string;
-  path: string;
-} {
-  if (platform() === "win32") {
-    const shimPath = join(appDataDir, "claude-statusline.ps1");
-    const content = [
-      "$ErrorActionPreference = 'SilentlyContinue'",
-      "$inputJson = [Console]::In.ReadToEnd()",
-      `$node = ${toPowerShellString(process.execPath)}`,
-      `$entry = ${toPowerShellString(entryPoint)}`,
-      "$inputJson | & $node $entry claude-statusline-sink"
-    ].join("\n");
-    const command = `powershell -NoProfile -ExecutionPolicy Bypass -File ${toForwardSlashPath(
-      shimPath
-    )}`;
-
-    return {
-      command,
-      content: `${content}\n`,
-      path: shimPath
-    };
-  }
-
-  const shimPath = join(appDataDir, "claude-statusline.sh");
-  const content = [
-    "#!/usr/bin/env bash",
-    "set -euo pipefail",
-    `${shellQuote(process.execPath)} ${shellQuote(
-      entryPoint
-    )} claude-statusline-sink`
-  ].join("\n");
-
-  return {
-    command: shellQuote(shimPath),
-    content: `${content}\n`,
-    path: shimPath
-  };
-}
-
 async function writeShim(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content, { mode: 0o755 });
@@ -204,17 +168,4 @@ function buildSetupMessage(options: {
   );
 
   return lines.join("\n");
-}
-
-function toPowerShellString(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
-function toForwardSlashPath(value: string): string {
-  const normalized = value.replaceAll("\\", "/");
-  return normalized.includes(" ") ? `"${normalized}"` : normalized;
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }

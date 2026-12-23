@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { platform, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
+import { buildClaudeStatuslineShim } from "./claude-statusline-shim.js";
 import { getClaudeStatuslineSetupStatus } from "./claude-statusline-status.js";
 
 describe("getClaudeStatuslineSetupStatus", () => {
@@ -95,6 +96,48 @@ describe("getClaudeStatuslineSetupStatus", () => {
         status.checks.find((check) => check.id === "latest-snapshot")?.status,
         "pass"
       );
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("asks for a repair when the shim points to a moved AIQD folder", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "aiqd-status-"));
+    const settingsPath = join(directory, "settings.json");
+    const latestPath = join(directory, "latest.json");
+    const entryPoint = join(directory, "moved", "index.js");
+
+    try {
+      const shim = buildClaudeStatuslineShim({
+        entryPoint,
+        shimPath: join(directory, "claude-statusline.ps1")
+      });
+      await writeFile(shim.path, shim.content);
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ statusLine: { type: "command", command: shim.command } })
+      );
+      await writeFile(
+        latestPath,
+        JSON.stringify({
+          observed_at: "2026-08-09T00:00:00.000Z",
+          rate_limits: { five_hour: { used_percentage: 44 } }
+        })
+      );
+
+      const status = await getClaudeStatuslineSetupStatus({
+        historyPath: join(directory, "history.jsonl"),
+        latestPath,
+        now: new Date("2026-08-09T01:00:00.000Z"),
+        settingsPath,
+        shimPath: shim.path
+      });
+
+      assert.equal(status.shimIssue, "target_missing");
+      assert.equal(status.shimMissingPath, entryPoint);
+      assert.equal(status.readiness, "needs_setup");
+      assert.match(status.nextAction, /--write --force/);
+      assert.equal(status.checks.find((check) => check.id === "shim")?.status, "warn");
     } finally {
       await rm(directory, { force: true, recursive: true });
     }
