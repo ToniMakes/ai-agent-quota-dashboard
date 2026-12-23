@@ -39,7 +39,7 @@ describe("SqliteStore migrations", () => {
 
       assert.deepEqual(
         rows.map((row) => row.version),
-        [1, 2, 3]
+        [1, 2, 3, 4]
       );
     } finally {
       store.close();

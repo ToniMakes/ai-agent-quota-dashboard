@@ -6,6 +6,7 @@ This project follows semantic versioning loosely while it is pre-1.0: minor vers
 
 ## [Unreleased]
 
+- Added Workloads, which estimates how many tokens a recurring piece of work usually takes. Start and finish a timed run, or select past Codex and Claude Code sessions. AIQD reads their token counts and shows the median and range across runs. It does not store session titles or conversation content.
 - AIQD now detects when the Claude Code connection stopped working because AIQD or Node.js moved, and offers a Repair connection button in Settings. Previously it reported the connection as fine.
 - Fixed the Claude Code connection in installed Windows builds, which could open AIQD instead of recording quota, and in user folders with non-English characters. If you connected Claude Code with 0.1.0, use Repair connection once.
 - Selecting both Claude sources now uses the newer reading. Previously Claude Code was ignored whenever Claude Desktop was selected.

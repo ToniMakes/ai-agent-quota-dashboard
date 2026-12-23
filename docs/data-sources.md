@@ -184,3 +184,22 @@ Current rules:
 - `demo` and `unavailable` snapshots do not create reset events.
 
 These events explain what changed. They are not predictions.
+
+## Session Token Usage (Workloads)
+
+Read only when the user opens the session list or measures selected sessions in Workloads.
+
+| Tool | Files | Parser |
+|---|---|---|
+| Claude Code, including the Claude Desktop Code tab | `~/.claude/projects/*/<session>.jsonl` and `<session>/subagents/**/*.jsonl` (`CLAUDE_CONFIG_DIR` is respected) | `src/adapters/claude-code/session-usage.ts` |
+| Codex | `~/.codex/sessions/**/*.jsonl`, `~/.codex/archived_sessions/**/*.jsonl`, and titles from `session_index.jsonl` (`CODEX_HOME` is respected) | `src/adapters/codex/session-usage.ts` |
+
+Counting rules:
+
+- Claude Code writes one response as several lines that repeat its usage. Each message ID counts once.
+- A forked Claude Code session starts with copies of earlier messages. A message whose `requestSessionId` names another session is skipped. Older versions did not write this field, so an old forked session measured alone can include copied usage.
+- Codex `token_usage_record` entries count once per response. Older logs have only running `token_count` totals, so AIQD adds up the increases and leaves out the total carried over from an earlier session.
+- Codex includes cached tokens in its input count. AIQD separates them so both tools use the same breakdown.
+- These log formats are not documented as stable. An unrecognized format produces no usage instead of an estimate.
+
+Not covered: conversations on claude.ai or chatgpt.com, Claude Desktop chats outside the Code tab, extra scan paths added in AIQD, and requests a tool does not write to its session log.

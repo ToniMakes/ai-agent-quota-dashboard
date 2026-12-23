@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isAllowedOrigin } from "./http-server.js";
+import { isAllowedHost, isAllowedOrigin } from "./http-server.js";
+
+describe("isAllowedHost", () => {
+  it("allows only loopback and the configured host", () => {
+    assert.equal(isAllowedHost("127.0.0.1:4317", "127.0.0.1"), true);
+    assert.equal(isAllowedHost("localhost:4317", "127.0.0.1"), true);
+    assert.equal(isAllowedHost("192.168.1.5:4317", "192.168.1.5"), true);
+    assert.equal(isAllowedHost("rebind.example:4317", "127.0.0.1"), false);
+    assert.equal(isAllowedHost(undefined, "127.0.0.1"), false);
+  });
+});
 
 describe("isAllowedOrigin", () => {
   it("allows requests with no Origin header", () => {

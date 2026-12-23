@@ -4,7 +4,9 @@ AIQD is local-first: it prefers supported quota-related data already on your dev
 
 ## What AIQD reads
 
-AIQD scans supported local app or CLI data sources for quota percentages, usage windows, reported reset times, and observation times. It does not read browser cookies or conversations. The app does not ask for provider passwords or simulate a login.
+AIQD scans supported local app or CLI data sources for quota percentages, usage windows, reported reset times, and observation times. It does not read browser cookies. It opens conversation logs only for the Workloads feature described below. The app does not ask for provider passwords or simulate a login.
+
+In development builds after v0.1.0, opening the session list in Workloads, or measuring sessions you select, reads the local Codex and Claude Code session logs. Those files also contain conversations. AIQD uses only token counts, request and session identifiers, timestamps, session titles, and the project folder name. Titles and folder names are shown on screen and are not stored.
 
 To show a Claude subscription label such as `Pro`, AIQD opens the local Claude `.credentials.json` file and uses only its subscription type. It does not store, display, export, or send the access tokens in that file.
 
@@ -14,6 +16,7 @@ The desktop app may save the following in its local database or configuration:
 
 - Normalized quota readings, usage events, and reset timestamps
 - Source and freshness labels, connection checks, and refresh history
+- Workload names you enter, run times, token totals, session identifiers, and the remaining quota at the start and end of a run
 - Local paths the user adds for source discovery
 - Codex CLI rate-limit fields present in supported local structured events
 - Sanitized Claude Code statusline quota fields after the user connects that source

@@ -11,6 +11,7 @@ import type {
   UsageEvent
 } from "../core/types.js";
 import { detectResetEvent } from "../core/reset-events.js";
+import { createWorkloadTables, WorkloadStore } from "./workload-store.js";
 
 type SnapshotRow = {
   provider: string;
@@ -95,6 +96,7 @@ type Migration = {
 export class SqliteStore {
   private readonly database: DatabaseSync;
   private readonly migrations: Migration[];
+  readonly workloads: WorkloadStore;
 
   constructor(private readonly dbPath: string) {
     mkdirSync(dirname(dbPath), { recursive: true });
@@ -105,9 +107,11 @@ export class SqliteStore {
     this.migrations = [
       { version: 1, run: () => this.createBaseSchema() },
       { version: 2, run: () => this.ensureRefreshRunsResetEventsColumn() },
-      { version: 3, run: () => this.ensureCodexResetCreditsTable() }
+      { version: 3, run: () => this.ensureCodexResetCreditsTable() },
+      { version: 4, run: () => createWorkloadTables(this.database) }
     ];
     this.migrate();
+    this.workloads = new WorkloadStore(this.database);
   }
 
   get path(): string {

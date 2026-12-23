@@ -2,6 +2,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createDefaultRegistry } from "../adapters/registry.js";
 import { providerManifest } from "../adapters/provider-manifest.js";
+import {
+  createDemoSessionUsageSource,
+  createSessionUsageSource,
+  seedDemoWorkloads
+} from "../adapters/session-usage.js";
 import { loadConfig } from "../config/app-config.js";
 import {
   addUserConfigDataPath,
@@ -9,6 +14,8 @@ import {
   removeUserConfigDataPath
 } from "../config/user-config.js";
 import { AgentQuotaService } from "../core/agent-quota-service.js";
+import { readQuotaReadings } from "../core/workload.js";
+import { WorkloadService } from "../core/workload-service.js";
 import { createHttpServer, listen } from "../server/http-server.js";
 import {
   getLocalPathsSetupStatus,
@@ -356,13 +363,30 @@ async function startServer(argv: string[], entryPointUrl: string): Promise<void>
 
   await service.initialize();
 
+  // Demo workloads stay in memory so they never mix with real records.
+  const workloadStore = config.demoMode ? new SqliteStore(":memory:") : store;
+
+  if (config.demoMode) {
+    seedDemoWorkloads(workloadStore.workloads);
+  }
+
+  const workloads = new WorkloadService(
+    workloadStore.workloads,
+    config.demoMode ? createDemoSessionUsageSource() : createSessionUsageSource(),
+    async () => {
+      await service.refresh();
+      return readQuotaReadings(service.listAgents());
+    }
+  );
+
   const server = createHttpServer({
     config,
     configErrors: userConfig.errors,
     entryPointUrl,
     service,
     staticDir,
-    store
+    store,
+    workloads
   });
   const address = await listen(server, config);
   const url = `http://${address.address}:${address.port}`;

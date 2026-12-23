@@ -5,6 +5,7 @@ import { extname, join, relative, resolve } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { AgentQuotaService } from "../core/agent-quota-service.js";
 import type { AppConfig } from "../config/app-config.js";
+import type { WorkloadService } from "../core/workload-service.js";
 import type { SqliteStore } from "../storage/sqlite-store.js";
 import {
   parseCodexManualSnapshotInput,
@@ -22,6 +23,7 @@ import { getCodexSnapshotSetupStatus } from "../setup/codex-snapshot-status.js";
 import { getClaudeStatuslineSetupStatus } from "../setup/claude-statusline-status.js";
 import { getDesktopShortcutsStatus } from "../setup/desktop-shortcuts-status.js";
 import { getLocalPathsSetupStatus } from "../setup/local-paths-status.js";
+import { handleWorkloadRequest } from "./workload-routes.js";
 
 export type ServerContext = {
   config: AppConfig;
@@ -30,6 +32,7 @@ export type ServerContext = {
   service: AgentQuotaService;
   staticDir: string;
   store: SqliteStore;
+  workloads: WorkloadService;
 };
 
 const mimeTypes: Record<string, string> = {
@@ -95,6 +98,15 @@ export function isAllowedOrigin(origin: string | undefined, port: number): boole
     );
 
     return loopbackHostnames.has(originUrl.hostname) && originPort === port;
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedHost(host: string | undefined, configuredHost: string): boolean {
+  try {
+    const { hostname } = new URL(`http://${host ?? ""}`);
+    return loopbackHostnames.has(hostname) || hostname === configuredHost;
   } catch {
     return false;
   }
@@ -318,6 +330,32 @@ async function handleApiRequest(
     const result = await refresh();
     sendJson(response, 200, result);
     return;
+  }
+
+  if (url.pathname.startsWith("/api/workloads")) {
+    // Session titles are private, so refuse other host names (DNS rebinding).
+    if (!isAllowedHost(request.headers.host, context.config.host)) {
+      sendJson(response, 403, { error: "Host not allowed" });
+      return;
+    }
+
+    const result = await handleWorkloadRequest(
+      context.workloads,
+      request.method ?? "GET",
+      url,
+      () => readJsonBody(request)
+    ).catch((error: unknown) => {
+      if (error instanceof HttpRequestError) {
+        return { status: error.statusCode, body: { error: error.message } };
+      }
+
+      throw error;
+    });
+
+    if (result) {
+      sendJson(response, result.status, result.body);
+      return;
+    }
   }
 
   sendJson(response, 404, { error: "Not found" });

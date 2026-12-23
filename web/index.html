@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI Agent Quota</title>
-    <link rel="stylesheet" href="/styles.css?v=20261223-p2" />
+    <link rel="stylesheet" href="/styles.css?v=20261224-workloads" />
+    <link rel="stylesheet" href="/workloads.css" />
   </head>
   <body>
     <main class="shell">
@@ -64,6 +65,13 @@
         <button
           class="tab"
           type="button"
+          data-view="workloads"
+          data-i18n-en="Workloads"
+          data-i18n-zh="工作量"
+        >Workloads</button>
+        <button
+          class="tab"
+          type="button"
           data-view="doctor"
           data-i18n-en="Connections"
           data-i18n-zh="连接状态"
@@ -99,6 +107,37 @@
           </summary>
           <div id="event-list" class="event-list"></div>
         </details>
+      </section>
+
+      <section id="workloads-view" class="view">
+        <div class="view-heading">
+          <h2 data-i18n-en="Workloads" data-i18n-zh="工作量">Workloads</h2>
+          <p
+            data-i18n-en="Measure how many tokens a recurring piece of work usually takes."
+            data-i18n-zh="估算一项重复的日常工作通常要用多少 token。"
+          >Measure how many tokens a recurring piece of work usually takes.</p>
+        </div>
+        <div class="panel">
+          <form id="workload-form">
+            <label class="form-field">
+              <span data-i18n-en="Work name" data-i18n-zh="工作名称">Work name</span>
+              <input id="workload-name" list="workload-names" maxlength="60" required autocomplete="off" />
+              <datalist id="workload-names"></datalist>
+            </label>
+            <p
+              class="panel-note"
+              data-i18n-en="Start before you work and finish afterwards, or select sessions you have already completed. AIQD reads token counts from Codex and Claude Code sessions on this device."
+              data-i18n-zh="可以开工前点“开始工作”、做完再结束，也可以直接选择已完成的会话。AIQD 从此设备上的 Codex 和 Claude Code 会话读取 token 数量。"
+            >Start before you work and finish afterwards, or select sessions you have already completed. AIQD reads token counts from Codex and Claude Code sessions on this device.</p>
+            <div class="form-actions">
+              <button class="button" type="submit" data-i18n-en="Start work" data-i18n-zh="开始工作">Start work</button>
+              <button id="workload-pick" class="button" type="button" data-i18n-en="Select past sessions" data-i18n-zh="选择已有会话">Select past sessions</button>
+            </div>
+          </form>
+          <p id="workload-status" class="form-status" role="status"></p>
+        </div>
+        <div id="workload-picker" class="panel" hidden></div>
+        <div id="workload-list"></div>
       </section>
 
       <section id="doctor-view" class="view">
@@ -249,5 +288,6 @@
 
     <script src="/app.js?v=20261223-p2" type="module"></script>
     <script src="/updates.js" type="module"></script>
+    <script src="/workloads.js" type="module"></script>
   </body>
 </html>

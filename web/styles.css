@@ -15,6 +15,8 @@
   --stale: #70558f;
   --shadow: 0 8px 26px rgb(26 48 36 / 6%);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  --text-sm: 13px;
+  --text-xl: 28px;
   --motion-press: 110ms;
   --motion-fast: 140ms;
   --motion-standard: 190ms;

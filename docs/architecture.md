@@ -47,6 +47,12 @@ The backend is TypeScript compiled to `dist/`. The frontend is plain JavaScript 
 
 Development builds after v0.1.0 start the installed Codex CLI in app-server mode on each non-demo refresh and request `account/rateLimits/read`. It starts no thread or inference. The process is stopped after the response or after 10 seconds. Codex uses its own sign-in and may contact OpenAI. If the read fails, AIQD uses local records.
 
+### Workloads
+
+`src/adapters/*/session-usage.ts` lists local sessions and returns one usage record per model request. `src/core/workload.ts` removes duplicates, applies the time range, and calculates the estimate. `src/core/workload-service.ts` owns the run lifecycle: running, stopped, recorded. Session logs are read only when the user opens the session list or measures a selection, never during a refresh. Demo mode uses sample sessions and an in-memory database.
+
+`/api/workloads` also checks the `Host` header, because session titles are more sensitive than quota readings. The page lives in `web/workloads.js` and `web/workloads.css`.
+
 ### Data source policy
 
 Local-first is the default, not a hard constraint. New sources follow the order and disclosure rules in the [PRD](../PRD.md).
@@ -61,6 +67,7 @@ Local-first is the default, not a hard constraint. New sources follow the order 
 | `codex_reset_credits` | Currently available Codex reset credits | Replaced on refresh |
 | `doctor_checks` | Latest source checks | Replaced on refresh |
 | `usage_events` | Reserved; current adapters emit no records | Unused |
+| `workloads`, `workload_runs` | Named recurring work, and the time range, session identifiers, token totals, and quota readings of each run | Kept until the user deletes them |
 | `schema_migrations` | Applied schema versions | Appended |
 
 Types are defined in `src/core/types.ts`. Adding a field requires checking the type, storage, export sanitization, and tests.

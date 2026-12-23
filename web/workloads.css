@@ -1,0 +1,107 @@
+#workload-form {
+  display: grid;
+  gap: 12px;
+}
+
+#workload-total {
+  margin: 12px 0;
+}
+
+#workload-list .workload-card,
+#workload-picker {
+  margin-top: 16px;
+}
+
+.workload-card {
+  display: grid;
+  gap: 8px;
+}
+
+.workload-card .panel-header {
+  margin-bottom: 0;
+}
+
+.workload-card h2 {
+  overflow-wrap: anywhere;
+}
+
+.workload-estimate {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 34px;
+}
+
+.workload-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.workload-run {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.workload-run > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.workload-run .form-actions {
+  flex-shrink: 0;
+}
+
+.workload-history summary {
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.workload-sessions {
+  max-height: 360px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.workload-session {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 4px;
+  cursor: pointer;
+}
+
+.workload-session + .workload-session {
+  border-top: 1px solid var(--border);
+}
+
+.workload-session input {
+  width: 16px;
+  height: 16px;
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+}
+
+.workload-session span {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .workload-run {
+    display: grid;
+  }
+}
