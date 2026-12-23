@@ -25,6 +25,7 @@ export type AgentQuotaServiceOptions = {
 
 export class AgentQuotaService {
   private readonly subscriptionTiers = new Map<string, string>();
+  private codexResetCreditAvailableCount: number | undefined;
 
   constructor(
     private readonly registry: AdapterRegistry,
@@ -44,12 +45,16 @@ export class AgentQuotaService {
     const usageEvents = [];
     const errors: string[] = [];
     this.subscriptionTiers.clear();
+    this.codexResetCreditAvailableCount = undefined;
 
     for (const adapter of this.registry.adapters) {
       try {
         const result = await adapter.scan({ now });
         snapshots.push(...result.snapshots);
         resetCredits.push(...(result.resetCredits ?? []));
+        if (adapter.manifest.provider === "openai" && adapter.manifest.agent === "codex") {
+          this.codexResetCreditAvailableCount = result.resetCreditAvailableCount;
+        }
         if (result.subscriptionTier) {
           this.subscriptionTiers.set(
             agentMetadataKey(adapter.manifest),
@@ -132,6 +137,9 @@ export class AgentQuotaService {
 
       if (manifest.provider === "openai" && manifest.agent === "codex") {
         summary.resetCredits = codexResetCredits;
+        if (this.codexResetCreditAvailableCount !== undefined) {
+          summary.resetCreditAvailableCount = this.codexResetCreditAvailableCount;
+        }
       }
 
       const emptyState = describeEmptyQuotaState(

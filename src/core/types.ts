@@ -151,6 +151,7 @@ export type AgentSummary = {
   doctorStatus: DoctorStatus;
   lastObservedAt?: string;
   resetCredits?: CodexResetCredit[];
+  resetCreditAvailableCount?: number;
 };
 
 export type AgentEmptyStateReason =

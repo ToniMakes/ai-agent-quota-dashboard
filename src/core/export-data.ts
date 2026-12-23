@@ -141,6 +141,9 @@ export function sanitizeAgentSummary(agent: AgentSummary): PublicAgentSummary {
   if (agent.resetCredits !== undefined) {
     sanitized.resetCredits = agent.resetCredits;
   }
+  if (agent.resetCreditAvailableCount !== undefined) {
+    sanitized.resetCreditAvailableCount = agent.resetCreditAvailableCount;
+  }
 
   return sanitized;
 }

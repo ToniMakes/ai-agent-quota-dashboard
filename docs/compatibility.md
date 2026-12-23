@@ -1,12 +1,13 @@
 # Supported Sources and Data Quality
 
-AIQD reads a limited set of local usage fields from supported provider apps and CLIs. These formats can change without notice. A successful check means AIQD recognized a supported local record; it does not guarantee that the provider's account data is complete or current.
+AIQD reads a limited set of usage fields from supported provider apps and CLIs. These formats can change without notice. A successful check means AIQD recognized a supported local record; it does not guarantee that the provider's account data is complete or current.
 
 ## Sources in the current preview
 
 | Tool | Local data AIQD reads | Reset time |
 | --- | --- | --- |
 | Codex CLI | Supported structured local rate-limit events | Shown when Codex reports one |
+| Codex live read (development builds after v0.1.0) | Current limits requested through the installed Codex CLI | Shown when Codex reports one |
 | Codex fallback | A quota value the user can verify and record in a developer workflow | User-reported |
 | Claude Code | Rate-limit data sent through the local statusline receiver | Shown when Claude Code reports one |
 | Claude Desktop | Supported local plan-usage history | Not reported by this source |

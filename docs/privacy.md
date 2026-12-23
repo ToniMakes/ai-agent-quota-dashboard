@@ -1,10 +1,12 @@
 # Privacy
 
-The AIQD desktop app reads supported quota-related data already stored on your device. It is designed to keep those readings on the same device.
+AIQD is local-first: it prefers supported quota-related data already on your device and stores its readings there. Some features use the network or an official tool installed on your device; those cases are listed below.
 
 ## What AIQD reads
 
-AIQD scans supported local app or CLI data sources for quota percentages, usage windows, reported reset times, and observation times. It does not read browser cookies or conversations. The app does not log in to provider accounts or call private or hidden provider APIs.
+AIQD scans supported local app or CLI data sources for quota percentages, usage windows, reported reset times, and observation times. It does not read browser cookies or conversations. The app does not ask for provider passwords or simulate a login.
+
+To show a Claude subscription label such as `Pro`, AIQD opens the local Claude `.credentials.json` file and uses only its subscription type. It does not store, display, export, or send the access tokens in that file.
 
 ## What AIQD stores
 
@@ -22,6 +24,8 @@ The app does not store raw prompts, responses, source code, browser cookies, pas
 
 ## Where data goes
 
+- Development builds after v0.1.0 start your installed Codex CLI when AIQD refreshes and ask it for current account limits and reset credits. Codex uses its existing sign-in and may contact OpenAI. AIQD does not start a conversation or send prompts, files, or its stored readings. If this read fails, AIQD uses local records.
+- Installed Windows builds after v0.1.0 check the public GitHub Releases update feed on startup and every six hours. GitHub and its download CDN receive normal network request information such as your IP address; no quota readings or local source data are included. Installers download only after you select Download update, and install only after you select Restart and install.
 - The local dashboard service binds to loopback, normally `127.0.0.1`.
 - The desktop app stores quota readings and refresh history locally; it does not sync them to an AIQD cloud service.
 - User-started Claude Code setup writes the local setting needed to enable the statusline data source. The setup action is shown in AIQD.

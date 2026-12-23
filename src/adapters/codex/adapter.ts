@@ -3,6 +3,7 @@ import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { readLiveCodexUsage } from "./live-usage.js";
 import type {
   AgentAdapter,
   AdapterScanContext,
@@ -26,6 +27,7 @@ import {
 
 export type CodexAdapterOptions = CommonAdapterOptions & {
   includeDefaultDataPaths?: boolean;
+  readLiveUsage?: () => Promise<Record<string, unknown>>;
 };
 
 export const codexDisplayName = "Codex";
@@ -81,6 +83,24 @@ export function createCodexAdapter(options: CodexAdapterOptions): AgentAdapter {
             context
           );
       const { resetCredits, snapshots } = scanData;
+      let liveResetCreditAvailableCount: number | undefined;
+      if (!options.demoMode && (options.includeDefaultDataPaths !== false || options.readLiveUsage)) {
+        try {
+          const usage = await (options.readLiveUsage ?? readLiveCodexUsage)();
+          const text = JSON.stringify({ ...usage, timestamp: context.now.toISOString() });
+          const liveSnapshots = parseCodexQuotaSnapshots(text, { observedAt: context.now });
+          if (liveSnapshots.length) snapshots.splice(0, snapshots.length, ...liveSnapshots);
+          const summary = usage.rateLimitResetCredits;
+          if (summary && typeof summary === "object" && "availableCount" in summary &&
+              typeof summary.availableCount === "number" && Number.isInteger(summary.availableCount) && summary.availableCount >= 0) {
+            liveResetCreditAvailableCount = summary.availableCount;
+            resetCredits.splice(0, resetCredits.length, ...parseCodexResetCredits(text, { observedAt: context.now }));
+          }
+          checks.push({ id: "codex:live-usage", provider: "openai", agent: "codex", label: "Live usage", status: "pass", message: "Read current usage from Codex app-server", observedAt: context.now.toISOString() });
+        } catch {
+          checks.push({ id: "codex:live-usage", provider: "openai", agent: "codex", label: "Live usage", status: "info", message: "Live usage unavailable; using local records", observedAt: context.now.toISOString() });
+        }
+      }
 
       for (const inspection of inspections) {
         checks.push({
@@ -114,6 +134,7 @@ export function createCodexAdapter(options: CodexAdapterOptions): AgentAdapter {
       return {
         snapshots,
         resetCredits,
+        ...(liveResetCreditAvailableCount !== undefined ? { resetCreditAvailableCount: liveResetCreditAvailableCount } : {}),
         ...(scanData.subscriptionTier
           ? { subscriptionTier: scanData.subscriptionTier }
           : {}),

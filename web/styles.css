@@ -729,7 +729,10 @@ h2 {
   opacity: 0.54;
 }
 
-.reset-credit-custom-option input {
+.preference-row .reset-credit-custom-option input {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
   width: 48px;
   min-height: 26px;
   padding: 2px 5px;

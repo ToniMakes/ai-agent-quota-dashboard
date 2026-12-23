@@ -1,6 +1,6 @@
 # Data Sources
 
-The project only parses data that is explicit, local, or official, using structured CLI/API/UI-documented fields. See [Privacy](privacy.md) for what it never reads.
+AIQD prefers local data and may use an official installed tool or API when a feature needs it. It parses only explicit, structured fields. See [Privacy](privacy.md) for what it never reads.
 
 Every source below depends on a local file or CLI output written by a desktop app or CLI (Codex CLI, Claude Code CLI, Claude Desktop). None of them can see usage for an account that only uses a browser-based product (claude.ai or chatgpt.com in a plain web browser, with no desktop app or CLI installed). There is no local file for AIQD to read in that case.
 
@@ -144,6 +144,13 @@ src/adapters/codex/__fixtures__/quota-snapshot.jsonl
 src/adapters/codex/__fixtures__/session-rate-limits.jsonl
 src/adapters/codex/__fixtures__/usage-limits-nested.json
 ```
+
+Live read (development builds after v0.1.0):
+
+- Each non-demo refresh starts the installed Codex CLI with `app-server --listen stdio://` and calls only `account/rateLimits/read` after initialization.
+- Codex uses its existing sign-in and may contact OpenAI. AIQD starts no thread or inference.
+- A successful live result replaces local snapshots for that refresh. On failure or after 10 seconds, AIQD uses local records.
+- Implementation: `src/adapters/codex/live-usage.ts`
 
 Current boundary:
 

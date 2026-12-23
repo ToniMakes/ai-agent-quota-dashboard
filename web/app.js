@@ -222,15 +222,21 @@ document.addEventListener("change", (event) => {
     target instanceof HTMLInputElement &&
     target.matches("[data-reset-credit-custom-days]")
   ) {
+    if (!target.checkValidity()) {
+      target.reportValidity();
+      return;
+    }
     const customDays = Number(target.value);
-    if (Number.isFinite(customDays) && customDays >= 1 && customDays <= 30) {
+    if (target.value === "" || (Number.isInteger(customDays) && customDays >= 1 && customDays <= 30)) {
       const selectedDays = new Set(
         normalizeCodexResetCreditReminderPreferences(
           state.codexResetCreditReminderPreferences
         ).daysBefore
       );
-      [1, 3, 7, 14].forEach((days) => selectedDays.delete(days));
-      selectedDays.add(Math.round(customDays));
+      for (const days of selectedDays) {
+        if (![1, 3, 7, 14].includes(days)) selectedDays.delete(days);
+      }
+      if (target.value !== "") selectedDays.add(customDays);
       setCodexResetCreditReminderPreferences({
         ...state.codexResetCreditReminderPreferences,
         daysBefore: [...selectedDays]
@@ -1734,8 +1740,11 @@ function renderCodexResetCreditPanel(agent) {
   );
   const credits = reminder.credits;
   const statusClass = reminder.withinReminder ? "warning" : "healthy";
-  const summary = credits.length > 0
-    ? tx("{count} available", "可用 {count} 次", { count: credits.length })
+  const reportedCount = agent.resetCreditAvailableCount ?? credits.length;
+  const summary = reportedCount > 0
+    ? tx("{count} available", "可用 {count} 次", { count: reportedCount })
+    : agent.resetCreditAvailableCount === 0
+    ? tx("0 available", "可用 0 次")
     : tx("No reset entries yet", "暂无重置记录");
   const next = reminder.nextCredit
     ? tx("Next expires {time}", "最近到期：{time}", {
@@ -5166,20 +5175,29 @@ function renderCodexResetCreditReminderSettings() {
   }
 
   const preferences = state.codexResetCreditReminderPreferences;
+  const agent = findCodexAgent();
   const reminder = codexResetCreditReminderState(
-    findCodexAgent()?.resetCredits,
+    agent?.resetCredits,
     preferences
   );
-  const summary = reminder.count > 0
+  const count = agent?.resetCreditAvailableCount ?? reminder.count;
+  const summary = count > 0 && reminder.nextCredit
     ? tx(
         "{count} available. Next expires {time}.",
         "可用 {count} 次。最近到期：{time}。",
         {
-          count: reminder.count,
+          count,
           time: formatTimestamp(reminder.nextCredit?.expiresAt)
         }
       )
-    : tx("No available Codex reset credits found.", "当前没有可用的 Codex 重置额度。");
+    : agent?.resetCreditAvailableCount !== undefined
+    ? count === 0
+      ? tx("Codex reports 0 available reset credits.", "Codex 当前报告可用 0 次重置额度。")
+      : tx("Codex reports {count} available reset credits. Expiry details are unavailable.", "Codex 当前报告可用 {count} 次重置额度，尚未提供到期详情。", { count })
+    : tx(
+        "No current Codex reset-credit data found locally. Available credits are unknown. Refresh Codex usage limits, then refresh AIQD.",
+        "尚未读取到当前有效的 Codex 重置额度数据，可用次数未知。请刷新 Codex 使用限额后，再刷新 AIQD。"
+      );
   const reminderDays = normalizeCodexResetCreditReminderPreferences(preferences)
     .daysBefore;
   const options = [1, 3, 7, 14];
@@ -5267,7 +5285,8 @@ function renderResetCreditCustomDayOption(days, enabled) {
         min="1"
         max="30"
         step="1"
-        value="${days ?? 15}"
+        value="${days ?? ""}"
+        placeholder="15"
         data-reset-credit-custom-days
         aria-label="${escapeHtml(tx("Custom reminder days", "自定义提醒天数"))}"
         ${enabled ? "" : "disabled"}
