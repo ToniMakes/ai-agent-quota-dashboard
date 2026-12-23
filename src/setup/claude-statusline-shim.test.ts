@@ -92,9 +92,11 @@ describe("claude statusline shim", () => {
         const entryDirectory = join(directory, "程序");
         const entryPoint = join(entryDirectory, "index.cjs");
         await mkdir(entryDirectory);
+        // PowerShell adds a BOM to piped input on UTF-8 consoles; the real
+        // receiver accepts it, so this stand-in does too.
         await writeFile(
           entryPoint,
-          "let s='';process.stdin.on('data',c=>s+=c).on('end',()=>console.log(process.argv[2]+':'+JSON.parse(s).ok));"
+          "let s='';process.stdin.on('data',c=>s+=c).on('end',()=>console.log(process.argv[2]+':'+JSON.parse(s.replace(/^\\uFEFF/,'')).ok));"
         );
         const shim = buildClaudeStatuslineShim({
           shimPath: join(directory, "claude-statusline.ps1"),
